@@ -16,6 +16,7 @@ void original_frame(const OriginalArt *a,const Q2UI *u,const Golf *g,unsigned pa
 void original_fit(const uint16_t *frame,uint16_t *land);
 unsigned original_direction(double angle);
 void original_golfer(const OriginalArt *a,uint16_t *frame,int x,int y,double angle,unsigned female);
+void original_text(const OriginalArt *a,uint16_t *f,int x,int y,const char *s,int large);
 void original_title(const OriginalArt *a,unsigned course,uint16_t *land);
 unsigned original_par(const uint8_t *p,size_t n,unsigned hole);
 #endif

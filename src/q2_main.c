@@ -1,6 +1,7 @@
 #define _POSIX_C_SOURCE 200809L
 #include "original.h"
 #include "camera.h"
+#include "menu.h"
 #include <errno.h>
 #include <fcntl.h>
 #include <linux/fb.h>
@@ -26,6 +27,9 @@ static uint16_t bg[ORIGINAL_W*ORIGINAL_H],land[QW*QH];
 static OriginalArt art;
 static uint8_t *art_data[4];
 static unsigned par;
+static Menu menu;
+static MenuText menu_strings;
+static uint8_t *text_data;
 static CourseArt course_assets;
 static CoursePlacements placements,next_placements;
 static CameraPath camera;
@@ -41,7 +45,10 @@ static int setup_art(const char *assets){
     for(unsigned i=0;i<4;i++){int len=snprintf(path,sizeof path,"%s/%s",assets,names[i]);if(len<0||(size_t)len>=sizeof path)return -1;art_data[i]=load(path,&n[i]);if(!art_data[i])return -1;}
     if(original_art(&art,art_data[0],n[0],art_data[1],n[1],art_data[2],n[2],art_data[3],n[3]))return -1;
     int len=snprintf(path,sizeof path,"%s/jdmg.en",assets);if(len<0||(size_t)len>=sizeof path)return -1;
-    size_t tn=0;uint8_t *t=load(path,&tn);int rc=original_font(&art,t,tn);free(t);return rc;
+    size_t tn=0,in=0;text_data=load(path,&tn);
+    if(original_font(&art,text_data,tn))return -1;
+    len=snprintf(path,sizeof path,"%s/jdmg0.en",assets);if(len<0||(size_t)len>=sizeof path)return -1;
+    uint8_t *ix=load(path,&in);int rc=menu_text(&menu_strings,text_data,tn,ix,in);free(ix);return rc;
 }
 static int setup(const char *assets,const Q2UI *u){
     char path[1024];size_t n[5]={0};uint8_t *d[5]={0};int rc=-1;
@@ -70,7 +77,7 @@ static double now(void){struct timespec t;if(clock_gettime(CLOCK_MONOTONIC,&t))r
 int main(int argc,char **argv){
     const char *assets=argc>1?argv[1]:DEFAULT_ASSETS;Q2UI u={0};int rc=1,fb=-1,input=-1,bound=0,can_pan=0;uint32_t *mem=MAP_FAILED;struct fb_var_screeninfo v={0};struct fb_fix_screeninfo f={0};unsigned front=0,visible=0;
     if(setup_art(assets)){fprintf(stderr,"Missing or invalid original UI assets\n");goto done;}
-    if(setup(assets,&u))goto done;
+    menu_init(&menu);srand((unsigned)time(NULL));
     fb=open("/dev/fb0",O_RDWR|O_CLOEXEC);if(fb<0||ioctl(fb,FBIOGET_VSCREENINFO,&v)||ioctl(fb,FBIOGET_FSCREENINFO,&f)){perror("framebuffer");goto done;}
     if(v.xres!=QH||v.yres!=QW||v.xoffset||v.bits_per_pixel!=32||v.red.offset!=16||v.red.length!=8||v.green.offset!=8||v.green.length!=8||v.blue.offset||v.blue.length!=8||f.line_length<QH*4||f.line_length%4){fprintf(stderr,"Unsupported Q2 framebuffer layout\n");goto done;}
     unsigned rows=f.smem_len/f.line_length;if(rows>v.yres_virtual)rows=v.yres_virtual;front=visible=v.yoffset;if(rows<QW||front>rows-QW)goto done;
@@ -82,23 +89,24 @@ int main(int argc,char **argv){
     struct sigaction sa={.sa_handler=halt};sigemptyset(&sa.sa_mask);sigaction(SIGTERM,&sa,NULL);sigaction(SIGINT,&sa,NULL);
     double last=now(),transition_time=0;int dirty=1,transition=0;rc=0;
     while(!stop){
-        int active=transition||(!u.menu&&(golf.mode==ROLL||golf.mode==POWER));
+        int active=transition||(menu.page==M_PLAY&&(golf.mode==ROLL||golf.mode==POWER));
         if(dirty||active){
             if(transition){unsigned step=(unsigned)fmin(CAMERA_STEPS,transition_time*30);
                 const CoursePlacements *scene=step<CAMERA_STEPS/2?&placements:&next_placements;
                 if(camera_frame(&camera,step,course_data[0],course_sizes[0],course_data[1],course_sizes[1],&course_assets,scene,land)){rc=1;break;}
-            }else original_frame(&art,&u,&golf,par,bg,land);
+            }else if(menu.page!=M_PLAY)menu_draw(&menu,&menu_strings,&art,land);
+            else original_frame(&art,&u,&golf,par,bg,land);
             if(can_pan){unsigned back=visible?0:QW;q2_blit(land,mem+(size_t)back*f.line_length/4,f.line_length/4);v.yoffset=back;if(ioctl(fb,FBIOPAN_DISPLAY,&v)==0)visible=back;else can_pan=0;}if(!can_pan)q2_blit(land,mem+(size_t)visible*f.line_length/4,f.line_length/4);dirty=0;}
         struct pollfd p={.fd=input,.events=POLLIN};int ready=poll(&p,1,active?16:250);double t=now();if(active){double dt=t-last;if(dt>0.1)dt=0.1;if(transition){transition_time+=dt;if(transition_time>=(CAMERA_STEPS+1)/30.0){transition=0;if(setup(assets,&u)){rc=1;break;}}}
             else golf_tick(&golf,dt);
             dirty=1;}last=t;
         if(ready<0){if(errno==EINTR)continue;rc=1;break;}if(p.revents&(POLLERR|POLLHUP|POLLNVAL)){rc=1;break;}
         if(p.revents&POLLIN){for(int i=0;i<64;i++){char msg[64];ssize_t n=recv(input,msg,sizeof msg-1,MSG_TRUNC);if(n<0){if(errno==EAGAIN||errno==EWOULDBLOCK)break;if(errno==EINTR)continue;rc=1;stop=1;break;}if(n<=0||n>=(ssize_t)sizeof msg)continue;msg[n]=0;if(transition){if(!strcmp(msg,"k u 218")||!strcmp(msg,"k u 170")){transition=0;if(setup(assets,&u)){rc=1;stop=1;break;}dirty=1;}continue;}
-                unsigned old_course=u.course,old_hole=u.hole;int finished=golf.mode==FINISHED&&!u.menu;
-                Action a=q2_input(&u,&golf,msg);if(a==ACT_EXIT){stop=1;break;}if(a==ACT_LOAD){
+                unsigned old_course=u.course,old_hole=u.hole;int finished=menu.page==M_PLAY&&golf.mode==FINISHED;
+                Action a=menu_game_input(&menu,&u,&golf,msg,par);if(a==ACT_EXIT){stop=1;break;}if(a==ACT_LOAD){
                     if(finished&&u.course==old_course&&u.hole==old_hole+1&&camera.count==CAMERA_STEPS+1){transition=1;transition_time=0;last=now();}
                     else if(setup(assets,&u)){rc=1;stop=1;break;}
                 }if(a!=ACT_NONE)dirty=1;}}
     }
- done:release_course();for(unsigned i=0;i<4;i++)free(art_data[i]);if(mem!=MAP_FAILED){if(visible!=front){v.yoffset=front;ioctl(fb,FBIOPAN_DISPLAY,&v);}munmap(mem,f.smem_len);}if(input>=0)close(input);if(bound)unlink(SOCKET_PATH);if(fb>=0)close(fb);return rc;
+ done:free(text_data);release_course();for(unsigned i=0;i<4;i++)free(art_data[i]);if(mem!=MAP_FAILED){if(visible!=front){v.yoffset=front;ioctl(fb,FBIOPAN_DISPLAY,&v);}munmap(mem,f.smem_len);}if(input>=0)close(input);if(bound)unlink(SOCKET_PATH);if(fb>=0)close(fb);return rc;
 }

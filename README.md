@@ -141,3 +141,7 @@ See [Phase 7 notes](docs/phase7.md) for the original resource analysis, collisio
 ## Phase 8 — original camera and golfer poses (partial)
 
 See [Phase 8 notes](docs/phase8.md) for decoded camera paths, directional golfer sprites and host validation. Original swing timing and menu selection remain unfinished.
+
+## Phase 9 — reconstructed original menu flow (partial)
+
+See [Phase 9 notes](docs/phase9.md). Re-import the IPG to include `jdmg0.en`. The card now opens the title menu rather than jumping directly into a hole. Persistent saves, multiplayer, unlocks, audio and system options are not implemented yet; unavailable actions are marked in the menu.

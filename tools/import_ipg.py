@@ -17,7 +17,7 @@ def main():
    for n in [base,base+'0',base+'sheets',base+'sheets0',base+'.en',base+'0.en']:
     (a.output/n).write_bytes(z.read(n))
   for n in sorted(names):
-   if re.fullmatch(r'(?:[am][0-2]\.m4a|c0[0-2]bank/[0-9]+\.wav|jdmg(?:0|\.en|sheets0?)?|Minigolf\.raw\.lcd5)',n):
+   if re.fullmatch(r'(?:[am][0-2]\.m4a|c0[0-2]bank/[0-9]+\.wav|jdmg(?:0(?:\.en)?|\.en|sheets0?)?|Minigolf\.raw\.lcd5)',n):
     dest=a.output/n; dest.parent.mkdir(parents=True,exist_ok=True); dest.write_bytes(z.read(n))
   (a.output/'holes.json').write_text(json.dumps(courses,indent=2))
 if __name__=='__main__': main()

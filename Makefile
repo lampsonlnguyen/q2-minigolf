@@ -5,13 +5,14 @@ resource: src/resource.c
 	$(CC) $(CFLAGS) $< -o $@
 test-game: src/game.c src/course.c tests/test_game.c
 	$(CC) $(CFLAGS) -Isrc $^ -lm -o $@
-test: all test-q2 q2-host test-camera
+test: all test-q2 q2-host test-camera test-menu
 	./test-game
 	./test-course
 	./test-q2
 	./test-camera
+	./test-menu
 clean:
-	rm -f resource test-game course-dump test-course preview desktop-preview q2-host test-q2 q2-mini-golf original-preview obstacle-preview test-camera
+	rm -f resource test-game course-dump test-course preview desktop-preview q2-host test-q2 q2-mini-golf original-preview obstacle-preview test-camera test-menu
 	rm -rf dist
 .PHONY: all test clean
 
@@ -26,11 +27,11 @@ preview: src/course.c src/game.c src/render.c src/q2_ui.c tools/preview.c
 desktop-preview: src/course.c src/game.c src/render.c src/q2_ui.c tools/preview.c
 	$(CC) $(CFLAGS) -DDESKTOP -Isrc $^ -lm -lX11 -o $@
 
-q2-host: src/q2_main.c src/q2_ui.c src/course.c src/game.c src/render.c src/original.c src/obstacles.c src/camera.c
+q2-host: src/q2_main.c src/q2_ui.c src/course.c src/game.c src/render.c src/original.c src/obstacles.c src/camera.c src/menu.c
 	$(CC) $(CFLAGS) -Isrc $^ -lm -o $@
 Q2_CC ?= mipsel-linux-gnu-gcc
 Q2_FLAGS ?= -march=mips32r2 -mabi=32 -mfp64 -mnan=2008 -mabs=2008
-q2-mini-golf: src/q2_main.c src/q2_ui.c src/course.c src/game.c src/render.c src/original.c src/obstacles.c src/camera.c
+q2-mini-golf: src/q2_main.c src/q2_ui.c src/course.c src/game.c src/render.c src/original.c src/obstacles.c src/camera.c src/menu.c
 	$(Q2_CC) $(Q2_FLAGS) $(Q2_CFLAGS) $(CFLAGS) -Isrc $^ $(Q2_LDFLAGS) -lm -o $@
 test-q2: src/q2_ui.c src/game.c src/course.c tests/test_q2.c
 	$(CC) $(CFLAGS) -Isrc $^ -lm -o $@
@@ -46,4 +47,7 @@ obstacle-preview: src/obstacles.c src/original.c src/course.c src/game.c src/q2_
 	$(CC) $(CFLAGS) -Isrc $^ -lm -o $@
 
 test-camera: src/camera.c src/obstacles.c src/original.c src/course.c src/game.c src/q2_ui.c tests/test_camera.c
+	$(CC) $(CFLAGS) -Isrc $^ -lm -o $@
+
+test-menu: src/menu.c src/original.c src/course.c src/game.c src/q2_ui.c tests/test_menu.c
 	$(CC) $(CFLAGS) -Isrc $^ -lm -o $@

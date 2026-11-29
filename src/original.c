@@ -90,7 +90,7 @@ int original_font(OriginalArt *a,const uint8_t *text,size_t n){
     for(unsigned i=0;i<182;i++)if(!text[i]||text[i]>(i<91?22:14))return -1;
     memcpy(a->widths,text,182);return 0;
 }
-static void label(const OriginalArt *a,uint16_t *f,int x,int y,const char *s,int large){
+void original_text(const OriginalArt *a,uint16_t *f,int x,int y,const char *s,int large){
     unsigned cell=large?22:14, height=large?28:18, sy=large?0:29, base=large?0:91;
     for(;*s;s++){
         unsigned c=(unsigned char)*s;if(c<32||c>90)c=32;
@@ -111,7 +111,7 @@ void original_frame(const OriginalArt *a,const Q2UI *u,const Golf *g,unsigned pa
     if(g->mode==AIM||g->mode==POWER){
         for(int k=9;k<=42;k+=5)put(f,x+(int)lround(cos(g->angle)*k),y+(int)lround(sin(g->angle)*k),0xffff);
         /* Directional pose follows aim, with a provisional offset beside the ball. */
-        original_golfer(a,f,x-(int)lround(12*sin(g->angle)),y+(int)lround(12*cos(g->angle)),g->angle,0);
+        original_golfer(a,f,x-(int)lround(12*sin(g->angle)),y+(int)lround(12*cos(g->angle)),g->angle,u->female);
     }
     if(!g->sunk)ball(a,f,x,y);
     if(g->mode==POWER){
@@ -122,14 +122,14 @@ void original_frame(const OriginalArt *a,const Q2UI *u,const Golf *g,unsigned pa
         crop(&a->images[s.sheet],f,s.x,s.y+20,s.w,20,mx,my,s.w,20);
         unsigned w=(unsigned)fmax(0,fmin(105,105*g->power));if(w)crop(&a->images[s.sheet],f,s.x,s.y,w,20,mx,my,w,20);
     }
-    char b[16];label(a,f,4,174,"PAR",0);snprintf(b,sizeof b,"%u",par);label(a,f,9,189,b,0);
-    snprintf(b,sizeof b,"%u",g->strokes);label(a,f,9,212,b,1);
+    char b[16];original_text(a,f,4,174,"PAR",0);snprintf(b,sizeof b,"%u",par);original_text(a,f,9,189,b,0);
+    snprintf(b,sizeof b,"%u",g->strokes);original_text(a,f,9,212,b,1);
     if(u->menu){
         /* Navigation remains a development menu; original glyphs, not original layout. */
         for(int j=28;j<212;j++)for(int i=52;i<268;i++)put(f,i,j,0x18e3);
-        label(a,f,65,35,"PAUSE MENU",1);
+        original_text(a,f,65,35,"PAUSE MENU",1);
         static const char *items[]={"RESUME","RESTART HOLE","NEXT HOLE","NEXT COURSE","EXIT"};
-        for(unsigned i=0;i<5;i++){int yy=72+26*(int)i;if(u->choice==i)original_sprite(a,14,f,61,yy);label(a,f,81,yy,items[i],0);}
+        for(unsigned i=0;i<5;i++){int yy=72+26*(int)i;if(u->choice==i)original_sprite(a,14,f,61,yy);original_text(a,f,81,yy,items[i],0);}
     }
     original_fit(f,land);
 }
