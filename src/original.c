@@ -50,17 +50,36 @@ int original_background(const CourseHole *h,const uint8_t *d,size_t dn,const uin
     if(!h||!h->has_playfield||!bg)return -1;
     /* The manual's hole 1 shows tee below cup. Keep the verified map decoder,
        but use y-up local coordinates increasing down the original viewport. */
+    double angle=h->rotation*0.017453292519943295,c=cos(angle),s=sin(angle);
     for(int y=0;y<ORIGINAL_H;y++)for(int x=0;x<ORIGINAL_W;x++){
-        double wx,wy;course_world(h,x-32,y+8,&wx,&wy);uint16_t p=0;
+        double lx=x-160,ly=y-120;
+        double wx=640+h->world_x+c*lx-s*ly,wy=600-h->world_y-s*lx-c*ly;uint16_t p=0;
         if(wx>=0&&wy>=0&&wx<COURSE_W&&wy<COURSE_H&&course_pixel(d,dn,ix,in,(unsigned)wx,(unsigned)wy,&p))return -1;
         bg[y*ORIGINAL_W+x]=p;
     }return 0;
 }
-static void fit(const uint16_t *f,uint16_t *land){
+void original_fit(const uint16_t *f,uint16_t *land){
     enum { H=281,Y=(QH-H)/2 };memset(land,0,QW*QH*sizeof *land);
     for(unsigned y=0;y<H;y++)for(unsigned x=0;x<QW;x++)land[(y+Y)*QW+x]=f[(y*ORIGINAL_H/H)*ORIGINAL_W+x*ORIGINAL_W/QW];
 }
 static uint16_t fade(uint16_t c){unsigned r=c>>11,g=(c>>5)&63,b=c&31;return (uint16_t)(((r+31)/2)<<11|((g+63)/2)<<5|((b+31)/2));}
+/* The atlas holds eight 25-pixel logical cells, in front/right/back/left order.
+   Angle-to-pose mapping and foot anchor are inferred from the art, not original code. */
+unsigned original_direction(double angle){
+    if(!isfinite(angle))return 0;
+    double step=remainder(1.5707963267948966-angle,6.283185307179586)*1.2732395447351628;
+    return (unsigned)((lround(step)+8)%8);
+}
+void original_golfer(const OriginalArt *a,uint16_t *f,int x,int y,double angle,unsigned female){
+    if(!a||!f)return;
+    OriginalSprite s=a->sprites[female?20:21];
+    if(!s.valid||s.sheet>=4||s.w!=196||s.h!=42)return;
+    unsigned cell=original_direction(angle),left=cell*25;
+    /* The trimmed strip starts two pixels into its 200px canvas. */
+    unsigned begin=left>2?left:2,end=left+25<198?left+25:198;
+    crop(&a->images[s.sheet],f,s.x+begin-2,s.y,end-begin,s.h,
+         x-12+(int)(begin-left),y-40,end-begin,s.h);
+}
 static void ball(const OriginalArt *a,uint16_t *f,int x,int y){
     /* Atlas has three 24px ball images; use the first as a scaled placeholder
        until the original game's small-ball animation mapping is decoded. */
@@ -91,8 +110,8 @@ void original_frame(const OriginalArt *a,const Q2UI *u,const Golf *g,unsigned pa
     }
     if(g->mode==AIM||g->mode==POWER){
         for(int k=9;k<=42;k+=5)put(f,x+(int)lround(cos(g->angle)*k),y+(int)lround(sin(g->angle)*k),0xffff);
-        /* One frame from original male golfer strip, approximate pose mapping. */
-        crop(&a->images[0],f,105,164,24,42,x-21,y-20,24,42);
+        /* Directional pose follows aim, with a provisional offset beside the ball. */
+        original_golfer(a,f,x-(int)lround(12*sin(g->angle)),y+(int)lround(12*cos(g->angle)),g->angle,0);
     }
     if(!g->sunk)ball(a,f,x,y);
     if(g->mode==POWER){
@@ -112,9 +131,9 @@ void original_frame(const OriginalArt *a,const Q2UI *u,const Golf *g,unsigned pa
         static const char *items[]={"RESUME","RESTART HOLE","NEXT HOLE","NEXT COURSE","EXIT"};
         for(unsigned i=0;i<5;i++){int yy=72+26*(int)i;if(u->choice==i)original_sprite(a,14,f,61,yy);label(a,f,81,yy,items[i],0);}
     }
-    fit(f,land);
+    original_fit(f,land);
 }
-void original_title(const OriginalArt *a,unsigned course,uint16_t *land){uint16_t f[ORIGINAL_W*ORIGINAL_H]={0};original_sprite(a,7+course%3,f,0,0);original_sprite(a,6,f,42,25);fit(f,land);}
+void original_title(const OriginalArt *a,unsigned course,uint16_t *land){uint16_t f[ORIGINAL_W*ORIGINAL_H]={0};original_sprite(a,7+course%3,f,0,0);original_sprite(a,6,f,42,25);original_fit(f,land);}
 unsigned original_par(const uint8_t *p,size_t n,unsigned hole){
     if(!p||hole>=18)return 0;
     size_t start=0;for(unsigned i=0;i<=hole;i++){if(start>=n)return 0;size_t end=start;while(end<n&&p[end])end++;if(i==hole){if(end<start+3||p[end-1]!=')')return 0;size_t k=end-2;unsigned v=0,m=1;while(k>start&&p[k]>='0'&&p[k]<='9'&&m<100){v+=(p[k]-'0')*m;m*=10;k--;}return p[k]=='('?v:0;}start=end+1;}return 0;

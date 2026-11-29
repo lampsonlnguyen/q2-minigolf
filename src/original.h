@@ -13,6 +13,9 @@ int original_image(const uint8_t *d,size_t dn,const uint8_t *ix,size_t in,unsign
 void original_sprite(const OriginalArt *a,unsigned id,uint16_t *frame,int x,int y);
 int original_background(const CourseHole *h,const uint8_t *d,size_t dn,const uint8_t *ix,size_t in,uint16_t *bg);
 void original_frame(const OriginalArt *a,const Q2UI *u,const Golf *g,unsigned par,const uint16_t *bg,uint16_t *land);
+void original_fit(const uint16_t *frame,uint16_t *land);
+unsigned original_direction(double angle);
+void original_golfer(const OriginalArt *a,uint16_t *frame,int x,int y,double angle,unsigned female);
 void original_title(const OriginalArt *a,unsigned course,uint16_t *land);
 unsigned original_par(const uint8_t *p,size_t n,unsigned hole);
 #endif

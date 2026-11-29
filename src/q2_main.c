@@ -1,9 +1,10 @@
 #define _POSIX_C_SOURCE 200809L
 #include "original.h"
-#include "obstacles.h"
+#include "camera.h"
 #include <errno.h>
 #include <fcntl.h>
 #include <linux/fb.h>
+#include <math.h>
 #include <poll.h>
 #include <signal.h>
 #include <stdio.h>
@@ -26,7 +27,14 @@ static OriginalArt art;
 static uint8_t *art_data[4];
 static unsigned par;
 static CourseArt course_assets;
-static CoursePlacements placements;
+static CoursePlacements placements,next_placements;
+static CameraPath camera;
+static uint8_t *course_data[4];
+static size_t course_sizes[4];
+static void release_course(void){
+    memset(&course_assets,0,sizeof course_assets);
+    for(unsigned i=0;i<4;i++){free(course_data[i]);course_data[i]=NULL;course_sizes[i]=0;}
+}
 static uint8_t *load(const char *path,size_t *n){FILE *f=fopen(path,"rb");if(!f)return NULL;uint8_t *b=NULL;if(fseek(f,0,SEEK_END))goto done;long s=ftell(f);if(s<=0||s>16*1024*1024||fseek(f,0,SEEK_SET))goto done;b=malloc((size_t)s);if(!b)goto done;if(fread(b,1,(size_t)s,f)!=(size_t)s){free(b);b=NULL;goto done;}*n=(size_t)s;done:fclose(f);return b;}
 static int setup_art(const char *assets){
     const char *names[]={"jdmg","jdmg0","jdmgsheets","jdmgsheets0"};size_t n[4]={0};char path[1024];
@@ -37,6 +45,7 @@ static int setup_art(const char *assets){
 }
 static int setup(const char *assets,const Q2UI *u){
     char path[1024];size_t n[5]={0};uint8_t *d[5]={0};int rc=-1;
+    release_course();
     const char *suffix[]={"","0","sheets","sheets0",".en"};
     for(unsigned i=0;i<5;i++){
         int k=snprintf(path,sizeof path,"%s/c%02u%s",assets,u->course,suffix[i]);
@@ -46,10 +55,13 @@ static int setup(const char *assets,const Q2UI *u){
        original_background(&hole,d[0],n[0],d[1],n[1],bg)||
        course_art(&course_assets,d[0],n[0],d[1],n[1],d[2],n[2],d[3],n[3])||
        course_placements(&placements,&course_assets,d[0],n[0],d[1],n[1],u->hole)||
+       camera_path(&camera,d[0],n[0],d[1],n[1],u->hole)||
+       (camera.count>1&&course_placements(&next_placements,&course_assets,d[0],n[0],d[1],n[1],u->hole+1))||
        course_scene(&course_assets,&placements,&hole,0,bg))goto done;
     par=original_par(d[4],n[4],u->hole);if(par)rc=0;
  done:
-    memset(&course_assets,0,sizeof course_assets); /* source buffers are about to be freed */
+    if(!rc){for(unsigned i=0;i<4;i++){course_data[i]=d[i];course_sizes[i]=n[i];d[i]=NULL;}}
+    else memset(&course_assets,0,sizeof course_assets);
     for(unsigned i=0;i<5;i++)free(d[i]);
     if(rc)fprintf(stderr,"Mini Golf: missing or invalid course data under %s\n",assets);
     return rc;
@@ -68,13 +80,25 @@ int main(int argc,char **argv){
     struct sockaddr_un addr={.sun_family=AF_UNIX,.sun_path=SOCKET_PATH};
     if(bind(input,(struct sockaddr*)&addr,sizeof addr)){perror("input socket (remove stale socket only if no instance is running)");goto done;}bound=1;
     struct sigaction sa={.sa_handler=halt};sigemptyset(&sa.sa_mask);sigaction(SIGTERM,&sa,NULL);sigaction(SIGINT,&sa,NULL);
-    double last=now();int dirty=1;rc=0;
+    double last=now(),transition_time=0;int dirty=1,transition=0;rc=0;
     while(!stop){
-        int active=!u.menu&&(golf.mode==ROLL||golf.mode==POWER);
-        if(dirty||active){original_frame(&art,&u,&golf,par,bg,land);if(can_pan){unsigned back=visible?0:QW;q2_blit(land,mem+(size_t)back*f.line_length/4,f.line_length/4);v.yoffset=back;if(ioctl(fb,FBIOPAN_DISPLAY,&v)==0)visible=back;else can_pan=0;}if(!can_pan)q2_blit(land,mem+(size_t)visible*f.line_length/4,f.line_length/4);dirty=0;}
-        struct pollfd p={.fd=input,.events=POLLIN};int ready=poll(&p,1,active?16:250);double t=now();if(active){double dt=t-last;if(dt>0.1)dt=0.1;golf_tick(&golf,dt);dirty=1;}last=t;
+        int active=transition||(!u.menu&&(golf.mode==ROLL||golf.mode==POWER));
+        if(dirty||active){
+            if(transition){unsigned step=(unsigned)fmin(CAMERA_STEPS,transition_time*30);
+                const CoursePlacements *scene=step<CAMERA_STEPS/2?&placements:&next_placements;
+                if(camera_frame(&camera,step,course_data[0],course_sizes[0],course_data[1],course_sizes[1],&course_assets,scene,land)){rc=1;break;}
+            }else original_frame(&art,&u,&golf,par,bg,land);
+            if(can_pan){unsigned back=visible?0:QW;q2_blit(land,mem+(size_t)back*f.line_length/4,f.line_length/4);v.yoffset=back;if(ioctl(fb,FBIOPAN_DISPLAY,&v)==0)visible=back;else can_pan=0;}if(!can_pan)q2_blit(land,mem+(size_t)visible*f.line_length/4,f.line_length/4);dirty=0;}
+        struct pollfd p={.fd=input,.events=POLLIN};int ready=poll(&p,1,active?16:250);double t=now();if(active){double dt=t-last;if(dt>0.1)dt=0.1;if(transition){transition_time+=dt;if(transition_time>=(CAMERA_STEPS+1)/30.0){transition=0;if(setup(assets,&u)){rc=1;break;}}}
+            else golf_tick(&golf,dt);
+            dirty=1;}last=t;
         if(ready<0){if(errno==EINTR)continue;rc=1;break;}if(p.revents&(POLLERR|POLLHUP|POLLNVAL)){rc=1;break;}
-        if(p.revents&POLLIN){for(int i=0;i<64;i++){char msg[64];ssize_t n=recv(input,msg,sizeof msg-1,MSG_TRUNC);if(n<0){if(errno==EAGAIN||errno==EWOULDBLOCK)break;if(errno==EINTR)continue;rc=1;stop=1;break;}if(n<=0||n>=(ssize_t)sizeof msg)continue;msg[n]=0;Action a=q2_input(&u,&golf,msg);if(a==ACT_EXIT){stop=1;break;}if(a==ACT_LOAD&&setup(assets,&u)){rc=1;stop=1;break;}if(a!=ACT_NONE)dirty=1;}}
+        if(p.revents&POLLIN){for(int i=0;i<64;i++){char msg[64];ssize_t n=recv(input,msg,sizeof msg-1,MSG_TRUNC);if(n<0){if(errno==EAGAIN||errno==EWOULDBLOCK)break;if(errno==EINTR)continue;rc=1;stop=1;break;}if(n<=0||n>=(ssize_t)sizeof msg)continue;msg[n]=0;if(transition){if(!strcmp(msg,"k u 218")||!strcmp(msg,"k u 170")){transition=0;if(setup(assets,&u)){rc=1;stop=1;break;}dirty=1;}continue;}
+                unsigned old_course=u.course,old_hole=u.hole;int finished=golf.mode==FINISHED&&!u.menu;
+                Action a=q2_input(&u,&golf,msg);if(a==ACT_EXIT){stop=1;break;}if(a==ACT_LOAD){
+                    if(finished&&u.course==old_course&&u.hole==old_hole+1&&camera.count==CAMERA_STEPS+1){transition=1;transition_time=0;last=now();}
+                    else if(setup(assets,&u)){rc=1;stop=1;break;}
+                }if(a!=ACT_NONE)dirty=1;}}
     }
- done:for(unsigned i=0;i<4;i++)free(art_data[i]);if(mem!=MAP_FAILED){if(visible!=front){v.yoffset=front;ioctl(fb,FBIOPAN_DISPLAY,&v);}munmap(mem,f.smem_len);}if(input>=0)close(input);if(bound)unlink(SOCKET_PATH);if(fb>=0)close(fb);return rc;
+ done:release_course();for(unsigned i=0;i<4;i++)free(art_data[i]);if(mem!=MAP_FAILED){if(visible!=front){v.yoffset=front;ioctl(fb,FBIOPAN_DISPLAY,&v);}munmap(mem,f.smem_len);}if(input>=0)close(input);if(bound)unlink(SOCKET_PATH);if(fb>=0)close(fb);return rc;
 }

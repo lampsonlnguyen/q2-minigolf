@@ -137,3 +137,7 @@ make test original-preview obstacle-preview
 ## Phase 7 — collision and hazard reconstruction (partial)
 
 See [Phase 7 notes](docs/phase7.md) for the original resource analysis, collision solver, 432-shot regression suite, and unresolved physics/obstacle semantics. This is a partial physics milestone, not a gameplay-parity release.
+
+## Phase 8 — original camera and golfer poses (partial)
+
+See [Phase 8 notes](docs/phase8.md) for decoded camera paths, directional golfer sprites and host validation. Original swing timing and menu selection remain unfinished.
