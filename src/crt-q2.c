@@ -2,7 +2,9 @@
  * MIPS glibc startup based on Diamond Bond's Q2 Groovebox crt-q2.c
  * (GPL-2.0-or-later), derived from Rockbox. Imported from q2-flappybird, preserving its license.
  */
+#define _DEFAULT_SOURCE
 #include <stdlib.h>
+#include <sys/types.h>
 #include <sys/stat.h>
 __asm__(".set noreorder\n.globl __start\n__start:\n"
         "lui $28, %hi(_gp)\naddiu $28, $28, %lo(_gp)\n"
