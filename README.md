@@ -133,3 +133,7 @@ make test original-preview obstacle-preview
 ```
 
 `obstacle-preview` validates all atlases, descriptors, sequences, placements, object lists and slots against the supplied version, checks malformed resources, and renders sequence contact sheets plus the first hole scene for each course. Host strict builds, existing unit tests, original 216-state regression and new obstacle checks passed. The new checks also passed with AddressSanitizer and UndefinedBehaviorSanitizer. A matching Q2 MIPS sysroot and physical device were unavailable. No release or GitHub push. Source ZIP excludes all original assets, extracted data and test renders. Next: resolve animation metadata and object/material semantics, enable timed playback and original collision events only as evidence permits; compare against original device gameplay.
+
+## Phase 7 — collision and hazard reconstruction (partial)
+
+See [Phase 7 notes](docs/phase7.md) for the original resource analysis, collision solver, 432-shot regression suite, and unresolved physics/obstacle semantics. This is a partial physics milestone, not a gameplay-parity release.

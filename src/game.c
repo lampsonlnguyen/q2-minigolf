@@ -1,26 +1,100 @@
 #include "game.h"
 #include <math.h>
+
+/* These values remain tuning defaults, not recovered iPod constants. */
+#define BALL_RADIUS 2.0
+#define CUP_RADIUS 4.0
+#define CUP_SPEED 90.0
+#define REBOUND 0.78
+#define DRAG 1.6
+#define EPS 1e-6
+
 void golf_init(Golf *g,double x,double y){*g=(Golf){.mode=PLACE,.x=x,.y=y};}
 int golf_init_hole(Golf *g,const CourseHole *h){if(!g||!h||!h->has_playfield)return -1;golf_init(g,h->tee_x,h->tee_y);g->hole=h;g->angle=-1.5707963267948966;return 0;}
 void golf_wheel(Golf *g,int steps){if(g->mode==AIM)g->angle=remainder(g->angle+steps*0.05235987756,6.28318530718);else if(g->mode==PLACE&&g->hole)g->x=fmax(g->hole->tee_min_x,fmin(g->hole->tee_max_x,g->x+steps));}
 void golf_select(Golf *g){switch(g->mode){case PLACE:g->mode=AIM;break;case AIM:g->mode=POWER;g->phase=g->power=0;break;case POWER:g->strokes++;g->shot_x=g->x;g->shot_y=g->y;g->roll_time=0;g->fast=0;g->vx=cos(g->angle)*g->power*360;g->vy=sin(g->angle)*g->power*360;g->mode=ROLL;break;case ROLL:g->fast=1;break;case PAUSED:g->mode=g->previous;break;default:break;}}
 void golf_menu(Golf *g){switch(g->mode){case POWER:g->mode=AIM;break;case AIM:if(!g->strokes)g->mode=PLACE;else{g->previous=AIM;g->mode=PAUSED;}break;case PAUSED:g->mode=g->previous;break;case FINISHED:break;default:g->previous=g->mode;g->mode=PAUSED;break;}}
-static double cross(double ax,double ay,double bx,double by){return ax*by-ay*bx;}
-/* Swept point/segment collisions. Radius, slopes and hazards are not yet modeled. */
-static void advance(Golf *g,double dt){
-    double dx=g->vx*dt,dy=g->vy*dt;
-    if(g->hole){
-        double best=2,nx=0,ny=0;
-        for(size_t i=0;i<g->hole->edge_count[0];i++){
-            CourseEdge e=g->hole->edges[0][i];if(!course_wall(&e))continue;
-            CoursePoint a=g->hole->vertices[e.a],b=g->hole->vertices[e.b];double sx=b.x-a.x,sy=b.y-a.y;
-            double den=cross(dx,dy,sx,sy);if(fabs(den)<1e-9)continue;
-            double ax=a.x-g->x,ay=a.y-g->y,t=cross(ax,ay,sx,sy)/den,u=cross(ax,ay,dx,dy)/den;
-            if(t>=0&&t<=1&&u>=0&&u<=1&&t<best){double len=hypot(sx,sy);best=t;nx=-sy/len;ny=sx/len;}
-        }
-        if(best<=1){double dot=g->vx*nx+g->vy*ny;g->x+=dx*fmax(0,best-0.001);g->y+=dy*fmax(0,best-0.001);g->vx=(g->vx-2*dot*nx)*0.78;g->vy=(g->vy-2*dot*ny)*0.78;return;}
+
+/* Group 0 has directed material pairs. The low byte is on the left of
+ * the directed segment in the record's numeric XY coordinates. Agreeing
+ * nearest crossings on both sides identify a region; otherwise abstain. */
+static int surface(const CourseHole *h,double x,double y){
+    double left=-INFINITY,right=INFINITY;int lm=-1,rm=-1;
+    for(size_t i=0;i<h->edge_count[0];i++){
+        CourseEdge e=h->edges[0][i];CoursePoint a=h->vertices[e.a],b=h->vertices[e.b];
+        if((a.y>y)==(b.y>y))continue;
+        double at=a.x+(y-a.y)*(b.x-a.x)/(b.y-a.y);
+        int lo=e.material&255,hi=e.material>>8;
+        int before=b.y>a.y?lo:hi,after=b.y>a.y?hi:lo;
+        if(at<x-EPS&&at>left){left=at;lm=after;}
+        if(at>x+EPS&&at<right){right=at;rm=before;}
     }
-    g->x+=dx;g->y+=dy;
+    /* No crossing on one side is normal for the unbounded exterior. */
+    if(lm<0)lm=1;
+    if(rm<0)rm=1;
+    return lm==rm?lm:-1;
+}
+
+typedef struct {double t,nx,ny;} Hit;
+static void candidate(Hit *hit,double t,double nx,double ny,double dx,double dy){
+    if(t>=-EPS&&t<=1&&t<hit->t&&dx*nx+dy*ny< -EPS)
+        *hit=(Hit){fmax(0,t),nx,ny};
+}
+/* Sweep a circle against the segment body and its two round endpoints. */
+static void wall_hit(Hit *hit,double x,double y,double dx,double dy,CoursePoint a,CoursePoint b){
+    double sx=b.x-a.x,sy=b.y-a.y,len=hypot(sx,sy);
+    if(len>EPS){
+        sx/=len;sy/=len;double nx=-sy,ny=sx;
+        double dist=(x-a.x)*nx+(y-a.y)*ny,dv=dx*nx+dy*ny;
+        if(fabs(dv)>EPS)for(int side=-1;side<=1;side+=2){
+            double t=(side*BALL_RADIUS-dist)/dv;
+            double along=(x+dx*t-a.x)*sx+(y+dy*t-a.y)*sy;
+            if(along>=0&&along<=len)candidate(hit,t,side*nx,side*ny,dx,dy);
+        }
+    }
+    double aa=dx*dx+dy*dy;if(aa<EPS*EPS)return;
+    CoursePoint ends[]={a,b};
+    for(unsigned i=0;i<2;i++){
+        double px=x-ends[i].x,py=y-ends[i].y,bb=px*dx+py*dy;
+        double cc=px*px+py*py-BALL_RADIUS*BALL_RADIUS,disc=bb*bb-aa*cc;
+        if(disc<0)continue;
+        double t=(-bb-sqrt(disc))/aa,nx=(px+t*dx)/BALL_RADIUS,ny=(py+t*dy)/BALL_RADIUS;
+        candidate(hit,t,nx,ny,dx,dy);
+    }
+}
+static int cup_cross(Golf *g,double dx,double dy){
+    if(!g->hole||hypot(g->vx,g->vy)>=CUP_SPEED)return 0;
+    double px=g->hole->cup.x-g->x,py=g->hole->cup.y-g->y,dd=dx*dx+dy*dy;
+    double t=dd>0?fmax(0,fmin(1,(px*dx+py*dy)/dd)):0;
+    if(hypot(px-t*dx,py-t*dy)>=CUP_RADIUS)return 0;
+    g->x=g->hole->cup.x;g->y=g->hole->cup.y;g->sunk=1;g->mode=FINISHED;return 1;
+}
+static void finish_shot(Golf *g,int reset){
+    if(reset){g->x=g->shot_x;g->y=g->shot_y;}
+    g->mode=g->strokes>=10?FINISHED:AIM;
+}
+static void advance(Golf *g,double dt){
+    /* Bound collision iterations, but consume the remaining time after a hit.
+       Group 1 is not used: its reflected/offset pairs are not proven walls. */
+    for(unsigned iter=0;iter<4&&dt>EPS;iter++){
+        double dx=g->vx*dt,dy=g->vy*dt;Hit hit={2,0,0};
+        int before=g->hole?surface(g->hole,g->x,g->y):-1;
+        if(g->hole)for(size_t i=0;i<g->hole->edge_count[0];i++){
+            CourseEdge e=g->hole->edges[0][i];if(!course_wall(&e))continue;
+            wall_hit(&hit,g->x,g->y,dx,dy,g->hole->vertices[e.a],g->hole->vertices[e.b]);
+        }
+        double t=fmin(1,hit.t);
+        if(cup_cross(g,dx*t,dy*t))return;
+        g->x+=dx*t;g->y+=dy*t;
+        /* A confirmed transition from a non-exterior region to material 1
+           returns the ball to its previous shot position. Unknown regions
+           (including slope/object candidates) are deliberately not hazards. */
+        if(g->hole&&before>1&&surface(g->hole,g->x,g->y)==1){finish_shot(g,1);return;}
+        if(hit.t>1)return;
+        double dot=g->vx*hit.nx+g->vy*hit.ny;
+        g->vx=(g->vx-2*dot*hit.nx)*REBOUND;g->vy=(g->vy-2*dot*hit.ny)*REBOUND;
+        g->x+=hit.nx*EPS*8;g->y+=hit.ny*EPS*8;dt*=1-t;
+    }
 }
 void golf_tick(Golf *g,double dt){
     if(!isfinite(dt)||dt<=0||dt>0.1)return;
@@ -28,10 +102,10 @@ void golf_tick(Golf *g,double dt){
     if(g->mode!=ROLL)return;
     double remaining=dt*(g->fast?4:1);
     while(remaining>1e-9&&g->mode==ROLL){double step=fmin(remaining,0.005);remaining-=step;g->roll_time+=step;advance(g,step);
-        double drag=exp(-1.6*step);g->vx*=drag;g->vy*=drag;double speed=hypot(g->vx,g->vy);
-        if(g->hole&&hypot(g->x-g->hole->cup.x,g->y-g->hole->cup.y)<4&&speed<90){g->x=g->hole->cup.x;g->y=g->hole->cup.y;g->sunk=1;g->mode=FINISHED;}
-        else if(g->hole&&(g->x<0||g->x>256||g->y<0||g->y>256)){g->x=g->shot_x;g->y=g->shot_y;g->mode=g->strokes>=10?FINISHED:AIM;}
-        else if(speed<1||g->roll_time>15)g->mode=g->strokes>=10?FINISHED:AIM;
+        if(g->mode==ROLL){double drag=exp(-DRAG*step);g->vx*=drag;g->vy*=drag;double speed=hypot(g->vx,g->vy);
+            if(g->hole&&(g->x<0||g->x>256||g->y<0||g->y>256))finish_shot(g,1);
+            else if(speed<1||g->roll_time>15)finish_shot(g,0);
+        }
         if(g->mode!=ROLL)g->vx=g->vy=0;
     }
 }
