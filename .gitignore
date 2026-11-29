@@ -24,3 +24,5 @@ __pycache__/
 /test-session
 /state.dat
 /state.dat.tmp.*
+
+/build/

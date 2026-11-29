@@ -1,0 +1,52 @@
+name: Mini Golf native and Q2 build
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  host:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v6
+      - run: sudo apt-get update && sudo apt-get install -y build-essential clang libasound2-dev
+      - run: make test original-preview obstacle-preview
+      - run: |
+          make clean
+          ASAN_OPTIONS=detect_leaks=1 UBSAN_OPTIONS=halt_on_error=1 make test CC=clang CFLAGS='-O1 -g -std=c11 -Wall -Wextra -Werror -fsanitize=address,undefined -fno-omit-frame-pointer'
+  q2:
+    needs: host
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v6
+      - run: sudo apt-get update && sudo apt-get install -y clang lld make python3 squashfs-tools curl xz-utils
+      - name: Prepare pinned Q2 runtime
+        run: sh tools/sysroot.sh
+      - run: make package
+      - run: readelf -h -A -l -d q2-mini-golf
+      - uses: actions/upload-artifact@v6
+        with:
+          name: q2-mini-golf-card
+          path: dist/q2-mini-golf.zip
+          if-no-files-found: error
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: q2
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          name: q2-mini-golf-card
+          path: dist
+      - name: Publish tested build as prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          gh release create "$TAG" dist/q2-mini-golf.zip --verify-tag --prerelease --generate-notes

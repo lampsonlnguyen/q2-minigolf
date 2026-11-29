@@ -153,3 +153,7 @@ Run `python3 tools/prepare_audio.py assets` on the host after importing your IPG
 ## Phase 11 — scoring, Pass 'n Play and persistence
 
 Courses now unlock sequentially by completing all 18 holes at par or better in Single Player. Practice and two-player rounds do not affect statistics. The card stores progress and music/FX/player preferences in `.mini-golf/state.dat` and supports Continue Game, Save and Exit, save/abandon on Return to Menu and Reset Game. See [Phase 11 notes](docs/phase11.md) for the save format, reconstructed turn sequence and validation limitations.
+
+## Phase 12 — integrated validation and Q2 packaging
+
+Host: `make test`. Original assets (local only): import and prepare audio, then `make test-original ASSETS=assets`. Target: `sh tools/sysroot.sh && make package` (Clang/LLD, pinned Q2 1.9.5 runtime, MIPS32r2 NaN2008). See [Phase 12 checklist](docs/phase12.md). CI publishes a card archive only after host and target checks pass; tag builds publish prereleases, not production releases.
