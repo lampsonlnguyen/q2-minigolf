@@ -1,0 +1,32 @@
+#ifndef GOLF_COURSE_H
+#define GOLF_COURSE_H
+#include <stddef.h>
+#include <stdint.h>
+#define COURSE_W 1280u
+#define COURSE_H 1200u
+#define COURSE_HOLES 18u
+#define MAX_VERTICES 1024u
+#define MAX_EDGES 2048u
+typedef struct { int16_t x, y; } CoursePoint;
+typedef struct { uint16_t a,b; uint32_t property; uint16_t material, flags; } CourseEdge;
+typedef struct {
+    size_t vertex_count, edge_count[2];
+    CoursePoint vertices[MAX_VERTICES];
+    CourseEdge edges[2][MAX_EDGES];
+    uint8_t header[104];
+    size_t tail_offset;
+    CoursePoint cup;
+    double tee_x, tee_y, tee_min_x, tee_max_x;
+    double world_x, world_y;
+    int16_t rotation;
+    unsigned has_playfield;
+} CourseHole;
+/* All inputs are original extracted course data/index. Returns 0 on success. */
+int course_hole(const uint8_t *data,size_t dn,const uint8_t *index,size_t in,unsigned hole,CourseHole *out);
+/* Decode one map scanline into RGB565, top-down, without allocating a full map. */
+int course_row(const uint8_t *data,size_t dn,const uint8_t *index,size_t in,unsigned y,uint16_t out[COURSE_W]);
+/* Geometry coordinates are y-up. World map pixels are y-down. */
+void course_world(const CourseHole *h,double x,double y,double *wx,double *wy);
+int course_pixel(const uint8_t *data,size_t dn,const uint8_t *index,size_t in,unsigned x,unsigned y,uint16_t *out);
+int course_wall(const CourseEdge *e);
+#endif

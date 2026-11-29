@@ -1,0 +1,16 @@
+/build/
+/dist/
+/assets/
+*.ipg
+__pycache__/
+/resource
+/test-game
+/course-dump
+/test-course
+/preview
+/desktop-preview
+/q2-host
+/test-q2
+/q2-mini-golf
+/original-preview
+/obstacle-preview

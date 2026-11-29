@@ -1,0 +1,104 @@
+#include "obstacles.h"
+#include <string.h>
+#include <limits.h>
+static uint16_t u16(const uint8_t *p){return (uint16_t)(p[0]|(uint16_t)p[1]<<8);}
+static uint32_t u32(const uint8_t *p){return (uint32_t)u16(p)|(uint32_t)u16(p+2)<<16;}
+static int record(const uint8_t *d,size_t dn,const uint8_t *ix,size_t in,unsigned id,const uint8_t **p,size_t *n){
+    if(!d||!ix||in<12||(in-12)%16||id>=(in-12)/16)return -1;
+    const uint8_t *r=ix+12+16*id;uint32_t t=u32(r);size_t off=t&0xffffffu;*n=u32(r+4);
+    if(t>>24!=0x30||u32(r+12)||off>dn||*n>dn-off)return -1;
+    *p=d+off;return 0;
+}
+int course_art(CourseArt *a,const uint8_t *d,size_t dn,const uint8_t *ix,size_t in,const uint8_t *s,size_t sn,const uint8_t *si,size_t sin){
+    if(!a)return -1;
+    memset(a,0,sizeof *a);
+    if(in<12+366*16||(in-12)%16||sin<12||(sin-12)%16)return -1;
+    size_t sheets=(sin-12)/16,sprites=(in-12)/16-366;
+    if(!sheets||sheets>3||!sprites||sprites>COURSE_SPRITE_LIMIT)return -1;
+    for(unsigned i=0;i<sheets;i++)if(original_image(s,sn,si,sin,i,&a->sheets[i]))return -1;
+    for(unsigned i=0;i<sprites;i++){
+        const uint8_t *p;size_t n;if(record(d,dn,ix,in,366+i,&p,&n)||n!=36)return -1;
+        OriginalSprite r={u32(p),u32(p+4),u32(p+8),u32(p+12),u32(p+16),u32(p+20),u32(p+24),u32(p+28),u32(p+32),1};
+        if(r.sheet>=sheets||!r.canvas_w||!r.canvas_h||((r.w==0)!=(r.h==0)))return -1;
+        OriginalImage im=a->sheets[r.sheet];
+        if(r.x>im.w||r.y>im.h||r.w>im.w-r.x||r.h>im.h-r.y||r.dx>r.canvas_w||r.dy>r.canvas_h||r.w>r.canvas_w-r.dx||r.h>r.canvas_h-r.dy)return -1;
+        a->sprites[i]=r;
+    }
+    const uint8_t *p;size_t n;if(record(d,dn,ix,in,347,&p,&n)||!n||n%148||n/148>COURSE_ANIM_LIMIT)return -1;
+    for(unsigned i=0;i<n/148;i++){
+        const uint8_t *q=p+148*i;CourseAnimation *v=&a->animations[i];
+        for(unsigned j=0;j<4;j++)v->metadata[j]=(int32_t)u32(q+4*j);
+        v->count=u32(q+16);if(!v->count||v->count>COURSE_ANIM_FRAMES)return -1;
+        for(unsigned j=0;j<COURSE_ANIM_FRAMES;j++){
+            uint32_t id=u32(q+20+4*j);
+            if(j<v->count){if(id>=sprites)return -1;v->frames[j]=(uint16_t)id;}
+            else if(id!=UINT32_MAX)return -1;
+        }
+    }
+    a->sheet_count=(unsigned)sheets;a->sprite_count=(unsigned)sprites;a->animation_count=(unsigned)(n/148);return 0;
+}
+int course_objects(CourseObjects *o,const uint8_t *d,size_t dn,const uint8_t *ix,size_t in,unsigned hole,size_t pos){
+    const uint8_t *p;size_t n;if(!o||hole>=COURSE_HOLES||record(d,dn,ix,in,329+hole,&p,&n)||pos>n||n-pos<4)return -1;
+    memset(o,0,sizeof *o);size_t len=u32(p+pos);
+    if(len<12||len>n-pos||(len-4)%8||(len-4)/8>COURSE_OBJECT_LIMIT)return -1;
+    o->count=(unsigned)((len-4)/8);
+    for(unsigned i=0;i<o->count;i++){const uint8_t *q=p+pos+4+8*i;o->objects[i]=(CourseObject){(int16_t)u16(q),(int16_t)u16(q+2),u16(q+4),u16(q+6)};}
+    pos+=len;if(n-pos!=12+260+12||u32(p+pos)!=12||u32(p+pos+12)!=260||u32(p+pos+272)!=12)return -1;
+    pos+=16;
+    for(unsigned i=0;i<16;i++){const uint8_t *q=p+pos+16*i;CourseObjectSlot *v=&o->slots[i];v->x=(int16_t)u16(q);v->y=(int16_t)u16(q+2);for(unsigned j=0;j<3;j++)v->unknown[j]=u32(q+4+4*j);}
+    o->trailer[0]=u32(p+pos+260);o->trailer[1]=u32(p+pos+264);return 0;
+}
+int course_animation_frame(const CourseArt *a,unsigned animation,unsigned step,unsigned *sprite){
+    if(!a||!sprite||animation>=a->animation_count||step>=a->animations[animation].count)return -1;
+    *sprite=a->animations[animation].frames[step];return 0;
+}
+int course_sprite_draw(const CourseArt *a,unsigned id,uint16_t *frame,unsigned width,unsigned height,int x,int y){
+    if(!a||!frame||!width||!height||width>INT_MAX||height>INT_MAX||height>SIZE_MAX/width/sizeof *frame||id>=a->sprite_count)return -1;
+    OriginalSprite r=a->sprites[id];OriginalImage im=a->sheets[r.sheet];
+    for(unsigned j=0;j<r.h;j++)for(unsigned i=0;i<r.w;i++){
+        int64_t dx=(int64_t)x+r.dx+i,dy=(int64_t)y+r.dy+j;
+        if(dx<0||dy<0||dx>=width||dy>=height)continue;
+        const uint8_t *p=im.data+4*im.data[1024+(size_t)(im.h-1-r.y-j)*im.w+r.x+i];
+        if(p[3])frame[(size_t)dy*width+(size_t)dx]=(uint16_t)((p[0]>>3)<<11|(p[1]>>2)<<5|(p[2]>>3));
+    }return 0;
+}
+#include <math.h>
+int course_placements(CoursePlacements *out,const CourseArt *a,const uint8_t *d,size_t dn,const uint8_t *ix,size_t in,unsigned hole){
+    const uint8_t *p;size_t n;if(!out||!a||hole>=COURSE_HOLES||record(d,dn,ix,in,348+hole,&p,&n)||n<4)return -1;
+    memset(out,0,sizeof *out);unsigned count=u32(p);
+    /* Camera record + 60 transition records, then count placement records. */
+    if(count>COURSE_PLACEMENT_LIMIT||n!=4+48*(61+count))return -1;
+    for(unsigned j=0;j<count;j++){
+        const uint8_t *q=p+4+48*(61+j);CoursePlacement *v=&out->items[j];
+        for(unsigned i=0;i<8;i++)v->corners[i]=(int32_t)u32(q+4*i);
+        v->x=(int32_t)u32(q+32);v->y=(int32_t)u32(q+36);v->rotation=(int16_t)u16(q+40);v->animation=u16(q+42);v->flags=u32(q+44);
+        const int32_t *b=v->corners;
+        if(b[0]!=b[3]||b[1]!=b[2]||b[4]!=b[5]||b[6]!=b[7]||b[0]>=b[1]||b[4]<=b[6]||v->animation>=a->animation_count)return -1;
+    }out->count=count;return 0;
+}
+int course_scene(const CourseArt *a,const CoursePlacements *p,const CourseHole *h,unsigned step,uint16_t *frame){
+    if(!a||!p||!h||!frame||p->count>COURSE_PLACEMENT_LIMIT)return -1;
+    const double rad=0.017453292519943295, hc=cos(h->rotation*rad),hs=sin(h->rotation*rad);
+    for(unsigned j=0;j<p->count;j++){
+        const CoursePlacement *v=&p->items[j];if(v->animation>=a->animation_count)return -1;
+        const CourseAnimation *anim=&a->animations[v->animation];if(!anim->count)return -1;
+        unsigned id;if(course_animation_frame(a,v->animation,step%anim->count,&id)||id>=a->sprite_count)return -1;
+        OriginalSprite r=a->sprites[id];if(!r.w||!r.h)continue;OriginalImage im=a->sheets[r.sheet];
+        /* Convert original world center to the original_background viewport. */
+        double wx=v->x/65536.0-h->world_x,wy=v->y/65536.0-h->world_y;
+        double cx=160+hc*wx+hs*wy,cy=120-hs*wx+hc*wy;
+        double angle=(v->rotation-h->rotation)*rad,c=cos(angle),s=sin(angle);
+        double left=v->corners[0]/65536.0,right=v->corners[1]/65536.0,top=v->corners[4]/65536.0,bottom=v->corners[6]/65536.0;
+        double radius=hypot(fmax(fabs(left),fabs(right)),fmax(fabs(top),fabs(bottom)));
+        int x0=(int)fmax(0,floor(cx-radius)),x1=(int)fmin(ORIGINAL_W-1,ceil(cx+radius)),y0=(int)fmax(0,floor(cy-radius)),y1=(int)fmin(ORIGINAL_H-1,ceil(cy+radius));
+        for(int y=y0;y<=y1;y++)for(int x=x0;x<=x1;x++){
+            double lx=c*(x-cx)+s*(y-cy),ly=-s*(x-cx)+c*(y-cy);
+            if(lx<left||lx>right||ly<bottom||ly>top)continue;
+            unsigned sx=(unsigned)((lx-left)/(right-left)*(r.canvas_w-1));
+            unsigned sy=(unsigned)((top-ly)/(top-bottom)*(r.canvas_h-1));
+            if(sx<r.dx||sy<r.dy||sx-r.dx>=r.w||sy-r.dy>=r.h)continue;
+            const uint8_t *pal=im.data+4*im.data[1024+(size_t)(im.h-1-r.y-(sy-r.dy))*im.w+r.x+sx-r.dx];
+            if(pal[3])frame[y*ORIGINAL_W+x]=(uint16_t)((pal[0]>>3)<<11|(pal[1]>>2)<<5|(pal[2]>>3));
+        }
+    }return 0;
+}

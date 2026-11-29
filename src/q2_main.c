@@ -1,0 +1,80 @@
+#define _POSIX_C_SOURCE 200809L
+#include "original.h"
+#include "obstacles.h"
+#include <errno.h>
+#include <fcntl.h>
+#include <linux/fb.h>
+#include <poll.h>
+#include <signal.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/ioctl.h>
+#include <sys/mman.h>
+#include <sys/socket.h>
+#include <sys/un.h>
+#include <time.h>
+#include <unistd.h>
+#define SOCKET_PATH "/tmp/q2-mini-golf.input.sock"
+#define DEFAULT_ASSETS "/mnt/mmc/.mini-golf/assets"
+static volatile sig_atomic_t stop;
+static void halt(int sig){(void)sig;stop=1;}
+static CourseHole hole;
+static Golf golf;
+static uint16_t bg[ORIGINAL_W*ORIGINAL_H],land[QW*QH];
+static OriginalArt art;
+static uint8_t *art_data[4];
+static unsigned par;
+static CourseArt course_assets;
+static CoursePlacements placements;
+static uint8_t *load(const char *path,size_t *n){FILE *f=fopen(path,"rb");if(!f)return NULL;uint8_t *b=NULL;if(fseek(f,0,SEEK_END))goto done;long s=ftell(f);if(s<=0||s>16*1024*1024||fseek(f,0,SEEK_SET))goto done;b=malloc((size_t)s);if(!b)goto done;if(fread(b,1,(size_t)s,f)!=(size_t)s){free(b);b=NULL;goto done;}*n=(size_t)s;done:fclose(f);return b;}
+static int setup_art(const char *assets){
+    const char *names[]={"jdmg","jdmg0","jdmgsheets","jdmgsheets0"};size_t n[4]={0};char path[1024];
+    for(unsigned i=0;i<4;i++){int len=snprintf(path,sizeof path,"%s/%s",assets,names[i]);if(len<0||(size_t)len>=sizeof path)return -1;art_data[i]=load(path,&n[i]);if(!art_data[i])return -1;}
+    if(original_art(&art,art_data[0],n[0],art_data[1],n[1],art_data[2],n[2],art_data[3],n[3]))return -1;
+    int len=snprintf(path,sizeof path,"%s/jdmg.en",assets);if(len<0||(size_t)len>=sizeof path)return -1;
+    size_t tn=0;uint8_t *t=load(path,&tn);int rc=original_font(&art,t,tn);free(t);return rc;
+}
+static int setup(const char *assets,const Q2UI *u){
+    char path[1024];size_t n[5]={0};uint8_t *d[5]={0};int rc=-1;
+    const char *suffix[]={"","0","sheets","sheets0",".en"};
+    for(unsigned i=0;i<5;i++){
+        int k=snprintf(path,sizeof path,"%s/c%02u%s",assets,u->course,suffix[i]);
+        if(k<0||(size_t)k>=sizeof path||!(d[i]=load(path,&n[i])))goto done;
+    }
+    if(course_hole(d[0],n[0],d[1],n[1],u->hole,&hole)||golf_init_hole(&golf,&hole)||
+       original_background(&hole,d[0],n[0],d[1],n[1],bg)||
+       course_art(&course_assets,d[0],n[0],d[1],n[1],d[2],n[2],d[3],n[3])||
+       course_placements(&placements,&course_assets,d[0],n[0],d[1],n[1],u->hole)||
+       course_scene(&course_assets,&placements,&hole,0,bg))goto done;
+    par=original_par(d[4],n[4],u->hole);if(par)rc=0;
+ done:
+    memset(&course_assets,0,sizeof course_assets); /* source buffers are about to be freed */
+    for(unsigned i=0;i<5;i++)free(d[i]);
+    if(rc)fprintf(stderr,"Mini Golf: missing or invalid course data under %s\n",assets);
+    return rc;
+}
+static double now(void){struct timespec t;if(clock_gettime(CLOCK_MONOTONIC,&t))return 0;return t.tv_sec+t.tv_nsec/1e9;}
+int main(int argc,char **argv){
+    const char *assets=argc>1?argv[1]:DEFAULT_ASSETS;Q2UI u={0};int rc=1,fb=-1,input=-1,bound=0,can_pan=0;uint32_t *mem=MAP_FAILED;struct fb_var_screeninfo v={0};struct fb_fix_screeninfo f={0};unsigned front=0,visible=0;
+    if(setup_art(assets)){fprintf(stderr,"Missing or invalid original UI assets\n");goto done;}
+    if(setup(assets,&u))goto done;
+    fb=open("/dev/fb0",O_RDWR|O_CLOEXEC);if(fb<0||ioctl(fb,FBIOGET_VSCREENINFO,&v)||ioctl(fb,FBIOGET_FSCREENINFO,&f)){perror("framebuffer");goto done;}
+    if(v.xres!=QH||v.yres!=QW||v.xoffset||v.bits_per_pixel!=32||v.red.offset!=16||v.red.length!=8||v.green.offset!=8||v.green.length!=8||v.blue.offset||v.blue.length!=8||f.line_length<QH*4||f.line_length%4){fprintf(stderr,"Unsupported Q2 framebuffer layout\n");goto done;}
+    unsigned rows=f.smem_len/f.line_length;if(rows>v.yres_virtual)rows=v.yres_virtual;front=visible=v.yoffset;if(rows<QW||front>rows-QW)goto done;
+    mem=mmap(NULL,f.smem_len,PROT_READ|PROT_WRITE,MAP_SHARED,fb,0);if(mem==MAP_FAILED)goto done;
+    can_pan=rows>=2*QW&&(front==0||front==QW);
+    input=socket(AF_UNIX,SOCK_DGRAM|SOCK_CLOEXEC|SOCK_NONBLOCK,0);if(input<0)goto done;
+    struct sockaddr_un addr={.sun_family=AF_UNIX,.sun_path=SOCKET_PATH};
+    if(bind(input,(struct sockaddr*)&addr,sizeof addr)){perror("input socket (remove stale socket only if no instance is running)");goto done;}bound=1;
+    struct sigaction sa={.sa_handler=halt};sigemptyset(&sa.sa_mask);sigaction(SIGTERM,&sa,NULL);sigaction(SIGINT,&sa,NULL);
+    double last=now();int dirty=1;rc=0;
+    while(!stop){
+        int active=!u.menu&&(golf.mode==ROLL||golf.mode==POWER);
+        if(dirty||active){original_frame(&art,&u,&golf,par,bg,land);if(can_pan){unsigned back=visible?0:QW;q2_blit(land,mem+(size_t)back*f.line_length/4,f.line_length/4);v.yoffset=back;if(ioctl(fb,FBIOPAN_DISPLAY,&v)==0)visible=back;else can_pan=0;}if(!can_pan)q2_blit(land,mem+(size_t)visible*f.line_length/4,f.line_length/4);dirty=0;}
+        struct pollfd p={.fd=input,.events=POLLIN};int ready=poll(&p,1,active?16:250);double t=now();if(active){double dt=t-last;if(dt>0.1)dt=0.1;golf_tick(&golf,dt);dirty=1;}last=t;
+        if(ready<0){if(errno==EINTR)continue;rc=1;break;}if(p.revents&(POLLERR|POLLHUP|POLLNVAL)){rc=1;break;}
+        if(p.revents&POLLIN){for(int i=0;i<64;i++){char msg[64];ssize_t n=recv(input,msg,sizeof msg-1,MSG_TRUNC);if(n<0){if(errno==EAGAIN||errno==EWOULDBLOCK)break;if(errno==EINTR)continue;rc=1;stop=1;break;}if(n<=0||n>=(ssize_t)sizeof msg)continue;msg[n]=0;Action a=q2_input(&u,&golf,msg);if(a==ACT_EXIT){stop=1;break;}if(a==ACT_LOAD&&setup(assets,&u)){rc=1;stop=1;break;}if(a!=ACT_NONE)dirty=1;}}
+    }
+ done:for(unsigned i=0;i<4;i++)free(art_data[i]);if(mem!=MAP_FAILED){if(visible!=front){v.yoffset=front;ioctl(fb,FBIOPAN_DISPLAY,&v);}munmap(mem,f.smem_len);}if(input>=0)close(input);if(bound)unlink(SOCKET_PATH);if(fb>=0)close(fb);return rc;
+}
