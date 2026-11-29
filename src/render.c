@@ -13,7 +13,8 @@ int golf_background(const CourseHole *h,const uint8_t *data,size_t dn,const uint
     for(unsigned y=0;y<VIEW_SIZE;y++)for(unsigned x=0;x<VIEW_SIZE;x++){
         double wx,wy;course_world(h,(double)x*256/VIEW_SIZE,255-(double)y*256/VIEW_SIZE,&wx,&wy);
         if(wx>=0&&wy>=0&&wx<COURSE_W&&wy<COURSE_H&&course_pixel(data,dn,ix,in,(unsigned)wx,(unsigned)wy,&f[(y+VIEW_Y)*FRAME_W+x]))return -1;
-    }return 0;
+    }
+    return 0;
 }
 void golf_frame(const Golf *g,const uint16_t *bg,uint16_t *f){
     memcpy(f,bg,FRAME_W*FRAME_H*sizeof(*f));

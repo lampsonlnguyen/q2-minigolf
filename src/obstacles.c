@@ -60,7 +60,8 @@ int course_sprite_draw(const CourseArt *a,unsigned id,uint16_t *frame,unsigned w
         if(dx<0||dy<0||dx>=width||dy>=height)continue;
         const uint8_t *p=im.data+4*im.data[1024+(size_t)(im.h-1-r.y-j)*im.w+r.x+i];
         if(p[3])frame[(size_t)dy*width+(size_t)dx]=(uint16_t)((p[0]>>3)<<11|(p[1]>>2)<<5|(p[2]>>3));
-    }return 0;
+    }
+    return 0;
 }
 #include <math.h>
 int course_placements(CoursePlacements *out,const CourseArt *a,const uint8_t *d,size_t dn,const uint8_t *ix,size_t in,unsigned hole){
@@ -100,5 +101,6 @@ int course_scene(const CourseArt *a,const CoursePlacements *p,const CourseHole *
             const uint8_t *pal=im.data+4*im.data[1024+(size_t)(im.h-1-r.y-(sy-r.dy))*im.w+r.x+sx-r.dx];
             if(pal[3])frame[y*ORIGINAL_W+x]=(uint16_t)((pal[0]>>3)<<11|(pal[1]>>2)<<5|(pal[2]>>3));
         }
-    }return 0;
+    }
+    return 0;
 }

@@ -80,7 +80,8 @@ static MenuAction select_row(Menu *m){
     case M_CONFIRM_ABANDON:if(c){p->round=(GolfRound){0};m->round_active=0;m->dirty=1;page(m,M_MAIN);return M_HOME;}page(m,M_RETURN);break;
     case M_NOTICE:page(m,m->parent);break;
     default:return M_NONE;
-    }return M_DRAW;
+    }
+    return M_DRAW;
 }
 static int number(const char *s,int *out){char *end;errno=0;long n=strtol(s,&end,10);if(errno||end==s||n< -2000||n>2000)return 0;while(isspace((unsigned char)*end))end++;if(*end)return 0;*out=(int)n;return 1;}
 MenuAction menu_input(Menu *m,const char *msg){

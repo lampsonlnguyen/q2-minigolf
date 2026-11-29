@@ -30,7 +30,8 @@ int original_art(OriginalArt *out,const uint8_t *d,size_t dn,const uint8_t *ix,s
         OriginalImage im=out->images[s.sheet];
         if(!s.w||!s.h||s.x>im.w||s.y>im.h||s.w>im.w-s.x||s.h>im.h-s.y||s.dx>s.canvas_w||s.dy>s.canvas_h||s.w>s.canvas_w-s.dx||s.h>s.canvas_h-s.dy)return -1;
         out->sprites[i]=s;
-    }return 0;
+    }
+    return 0;
 }
 static uint16_t rgb(const uint8_t *p){return (uint16_t)((p[0]>>3)<<11|(p[1]>>2)<<5|(p[2]>>3));}
 static void put(uint16_t *f,int x,int y,uint16_t c){if(x>=0&&x<ORIGINAL_W&&y>=0&&y<ORIGINAL_H)f[y*ORIGINAL_W+x]=c;}
@@ -56,7 +57,8 @@ int original_background(const CourseHole *h,const uint8_t *d,size_t dn,const uin
         double wx=640+h->world_x+c*lx-s*ly,wy=600-h->world_y-s*lx-c*ly;uint16_t p=0;
         if(wx>=0&&wy>=0&&wx<COURSE_W&&wy<COURSE_H&&course_pixel(d,dn,ix,in,(unsigned)wx,(unsigned)wy,&p))return -1;
         bg[y*ORIGINAL_W+x]=p;
-    }return 0;
+    }
+    return 0;
 }
 void original_fit(const uint16_t *f,uint16_t *land){
     enum { H=281,Y=(QH-H)/2 };memset(land,0,QW*QH*sizeof *land);
