@@ -149,3 +149,7 @@ See [Phase 9 notes](docs/phase9.md). Re-import the IPG to include `jdmg0.en`. Th
 ## Phase 10 — original audio (partial)
 
 Run `python3 tools/prepare_audio.py assets` on the host after importing your IPG. It requires FFmpeg and writes local streamed PCM under `assets/audio/`. Copy the assets directory to the card. The Q2 build links the stock ALSA runtime (`libasound.so.2`) and uses Q2 Pod's audio route grant. See [Phase 10 notes](docs/phase10.md) for sound mapping limitations, tests and device requirements.
+
+## Phase 11 — scoring, Pass 'n Play and persistence
+
+Courses now unlock sequentially by completing all 18 holes at par or better in Single Player. Practice and two-player rounds do not affect statistics. The card stores progress and music/FX/player preferences in `.mini-golf/state.dat` and supports Continue Game, Save and Exit, save/abandon on Return to Menu and Reset Game. See [Phase 11 notes](docs/phase11.md) for the save format, reconstructed turn sequence and validation limitations.

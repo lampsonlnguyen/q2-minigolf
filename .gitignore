@@ -20,3 +20,7 @@ __pycache__/
 /test-menu
 
 /test-audio
+
+/test-session
+/state.dat
+/state.dat.tmp.*

@@ -74,6 +74,10 @@ static int setup(const char *assets,const Q2UI *u){
     if(rc)fprintf(stderr,"Mini Golf: missing or invalid course data under %s\n",assets);
     return rc;
 }
+static int setup_session(const char *assets,const Q2UI *u){
+    if(setup(assets,u))return -1;
+    return round_restore(&menu.profile.round,&golf);
+}
 static double now(void){struct timespec t;if(clock_gettime(CLOCK_MONOTONIC,&t))return 0;return t.tv_sec+t.tv_nsec/1e9;}
 int main(int argc,char **argv){
     const char *assets=DEFAULT_ASSETS,*device=NULL,*volume=NULL;
@@ -84,9 +88,17 @@ int main(int argc,char **argv){
     if(arg<argc&&!strcmp(argv[arg],"--assets")&&arg+1<argc){assets=argv[arg+1];arg+=2;}
     else if(arg<argc&&!device){assets=argv[arg++];}
     if(arg!=argc){fprintf(stderr,"Mini Golf: unexpected launch arguments\n");return 1;}
-    Q2UI u={0};int rc=1,fb=-1,input=-1,bound=0,can_pan=0;uint32_t *mem=MAP_FAILED;struct fb_var_screeninfo v={0};struct fb_fix_screeninfo f={0};unsigned front=0,visible=0;
+    char save_path[768];
+    int path_len=snprintf(save_path,sizeof save_path,"%s/../state.dat",assets);
+    if(path_len<0||(size_t)path_len>=sizeof save_path)return 1;
+    Q2UI u={0};int transition=0,rc=1,fb=-1,input=-1,bound=0,can_pan=0;uint32_t *mem=MAP_FAILED;struct fb_var_screeninfo v={0};struct fb_fix_screeninfo f={0};unsigned front=0,visible=0;
     if(setup_art(assets)){fprintf(stderr,"Missing or invalid original UI assets\n");goto done;}
     menu_init(&menu);srand((unsigned)time(NULL));
+    if(profile_load(&menu.profile,save_path)<0){
+        fprintf(stderr,"Mini Golf: invalid saved state at %s\n",save_path);
+        menu.notice=MENU_TEXT_COUNT;menu.parent=M_MAIN;menu.page=M_NOTICE;
+    }
+    if(menu.profile.round.valid)menu.course=menu.profile.round.course;
     fb=open("/dev/fb0",O_RDWR|O_CLOEXEC);if(fb<0||ioctl(fb,FBIOGET_VSCREENINFO,&v)||ioctl(fb,FBIOGET_FSCREENINFO,&f)){perror("framebuffer");goto done;}
     if(v.xres!=QH||v.yres!=QW||v.xoffset||v.bits_per_pixel!=32||v.red.offset!=16||v.red.length!=8||v.green.offset!=8||v.green.length!=8||v.blue.offset||v.blue.length!=8||f.line_length<QH*4||f.line_length%4){fprintf(stderr,"Unsupported Q2 framebuffer layout\n");goto done;}
     unsigned rows=f.smem_len/f.line_length;if(rows>v.yres_virtual)rows=v.yres_virtual;front=visible=v.yoffset;if(rows<QW||front>rows-QW)goto done;
@@ -97,10 +109,10 @@ int main(int argc,char **argv){
     if(bind(input,(struct sockaddr*)&addr,sizeof addr)){perror("input socket (remove stale socket only if no instance is running)");goto done;}bound=1;
     struct sigaction sa={.sa_handler=halt};sigemptyset(&sa.sa_mask);sigaction(SIGTERM,&sa,NULL);sigaction(SIGINT,&sa,NULL);
     audio_start(assets,device,volume);
-    double last=now(),transition_time=0;int dirty=1,transition=0;rc=0;
+    double last=now(),transition_time=0;int dirty=1;rc=0;
     while(!stop){
         unsigned track=menu.round_active?3+u.course:(menu.page==M_COURSE?menu.choice:menu.course);
-        audio_control(track,menu.music,menu.fx);
+        audio_control(track,menu.profile.music,menu.profile.fx);
         audio_play(golf.audio_events);golf.audio_events=0;
         int active=transition||(menu.page==M_PLAY&&(golf.mode==ROLL||golf.mode==POWER));
         if(dirty||active){
@@ -110,16 +122,38 @@ int main(int argc,char **argv){
             }else if(menu.page!=M_PLAY)menu_draw(&menu,&menu_strings,&art,land);
             else original_frame(&art,&u,&golf,par,bg,land);
             if(can_pan){unsigned back=visible?0:QW;q2_blit(land,mem+(size_t)back*f.line_length/4,f.line_length/4);v.yoffset=back;if(ioctl(fb,FBIOPAN_DISPLAY,&v)==0)visible=back;else can_pan=0;}if(!can_pan)q2_blit(land,mem+(size_t)visible*f.line_length/4,f.line_length/4);dirty=0;}
-        struct pollfd p={.fd=input,.events=POLLIN};int ready=poll(&p,1,active?16:250);double t=now();if(active){double dt=t-last;if(dt>0.1)dt=0.1;if(transition){transition_time+=dt;if(transition_time>=(CAMERA_STEPS+1)/30.0){transition=0;if(setup(assets,&u)){rc=1;break;}}}
+        struct pollfd p={.fd=input,.events=POLLIN};int ready=poll(&p,1,active?16:250);double t=now();if(active){double dt=t-last;if(dt>0.1)dt=0.1;if(transition){transition_time+=dt;if(transition_time>=(CAMERA_STEPS+1)/30.0){transition=0;if(setup_session(assets,&u)){rc=1;break;}}}
             else golf_tick(&golf,dt);
             dirty=1;}last=t;
         if(ready<0){if(errno==EINTR)continue;rc=1;break;}if(p.revents&(POLLERR|POLLHUP|POLLNVAL)){rc=1;break;}
-        if(p.revents&POLLIN){for(int i=0;i<64;i++){char msg[64];ssize_t n=recv(input,msg,sizeof msg-1,MSG_TRUNC);if(n<0){if(errno==EAGAIN||errno==EWOULDBLOCK)break;if(errno==EINTR)continue;rc=1;stop=1;break;}if(n<=0||n>=(ssize_t)sizeof msg)continue;msg[n]=0;if(!strncmp(msg,"v ",2)){audio_volume(msg);continue;}if(transition){if(!strcmp(msg,"k u 218")||!strcmp(msg,"k u 170")){transition=0;if(setup(assets,&u)){rc=1;stop=1;break;}dirty=1;}continue;}
+        if(p.revents&POLLIN){for(int i=0;i<64;i++){char msg[64];ssize_t n=recv(input,msg,sizeof msg-1,MSG_TRUNC);if(n<0){if(errno==EAGAIN||errno==EWOULDBLOCK)break;if(errno==EINTR)continue;rc=1;stop=1;break;}if(n<=0||n>=(ssize_t)sizeof msg)continue;msg[n]=0;if(!strncmp(msg,"v ",2)){audio_volume(msg);continue;}if(transition){if(!strcmp(msg,"k u 218")||!strcmp(msg,"k u 170")){transition=0;if(setup_session(assets,&u)){rc=1;stop=1;break;}dirty=1;}continue;}
                 unsigned old_course=u.course,old_hole=u.hole;int finished=menu.page==M_PLAY&&golf.mode==FINISHED;
-                Action a=menu_game_input(&menu,&u,&golf,msg,par);if(a==ACT_EXIT){stop=1;break;}if(a==ACT_LOAD){
+                Action a=menu_game_input(&menu,&u,&golf,msg,par);
+                if(a==ACT_SAVE_HOME||a==ACT_SAVE_EXIT){
+                    int ok=profile_save(&menu.profile,save_path)==0;
+                    menu_save_result(&menu,ok,a==ACT_SAVE_EXIT);
+                    if(ok&&a==ACT_SAVE_EXIT){stop=1;break;}
+                    dirty=1;continue;
+                }
+                if(a==ACT_EXIT){stop=1;break;}
+                if(a==ACT_LOAD){
                     if(finished&&u.course==old_course&&u.hole==old_hole+1&&camera.count==CAMERA_STEPS+1){transition=1;transition_time=0;last=now();}
-                    else if(setup(assets,&u)){rc=1;stop=1;break;}
-                }if(a!=ACT_NONE)dirty=1;}}
+                    else if(setup_session(assets,&u)){rc=1;stop=1;break;}
+                }
+                if(menu.dirty&&a!=ACT_NONE){
+                    if(profile_save(&menu.profile,save_path)==0)menu.dirty=0;
+                    else fprintf(stderr,"Mini Golf: checkpoint write failed\n");
+                }
+                if(a!=ACT_NONE)dirty=1;}}
     }
- done:audio_stop();free(text_data);release_course();for(unsigned i=0;i<4;i++)free(art_data[i]);if(mem!=MAP_FAILED){if(visible!=front){v.yoffset=front;ioctl(fb,FBIOPAN_DISPLAY,&v);}munmap(mem,f.smem_len);}if(input>=0)close(input);if(bound)unlink(SOCKET_PATH);if(fb>=0)close(fb);return rc;
+ done:
+    if(!rc&&(menu.dirty||(menu.round_active&&menu.profile.round.valid))){
+        int ok=1;
+        if(menu.round_active&&menu.profile.round.valid&&!transition)
+            ok=round_capture(&menu.profile.round,&golf)==0;
+        if(!ok||profile_save(&menu.profile,save_path)){
+            fprintf(stderr,"Mini Golf: unable to save game on exit\n");rc=1;
+        }
+    }
+    audio_stop();free(text_data);release_course();for(unsigned i=0;i<4;i++)free(art_data[i]);if(mem!=MAP_FAILED){if(visible!=front){v.yoffset=front;ioctl(fb,FBIOPAN_DISPLAY,&v);}munmap(mem,f.smem_len);}if(input>=0)close(input);if(bound)unlink(SOCKET_PATH);if(fb>=0)close(fb);return rc;
 }
