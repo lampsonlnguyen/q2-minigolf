@@ -43,7 +43,7 @@ Q2_RUNTIME = libc.so.6 libpthread.so.0 libasound.so.2 libm.so.6 libgcc_s.so.1 ld
 .PHONY: check-sysroot
 check-sysroot:
 	@test -f "$(SYSROOT)/usr/include/stdio.h" || (echo "Missing Q2 headers; run sh tools/sysroot.sh" >&2; exit 1)
-	@for lib in $(Q2_RUNTIME); do test -f "$(SYSROOT)/lib/$lib" || { echo "Missing Q2 runtime $lib" >&2; exit 1; }; done
+	@$(foreach lib,$(Q2_RUNTIME),test -f "$(SYSROOT)/lib/$(lib)" || { echo "Missing Q2 runtime $(lib)" >&2; exit 1; };)
 build/q2/%.o: src/%.c $(wildcard src/*.h) Makefile | check-sysroot
 	mkdir -p $(@D)
 	$(Q2_CC) $(Q2_FLAGS) $(Q2_CFLAGS) $(CFLAGS) -Isrc -c $< -o $@
