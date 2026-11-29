@@ -36,10 +36,18 @@ int audio_mix_init(AudioMix *m,const char *root){
        No default for cup/hazard until their triggers are verified. */
     for(unsigned c=0;c<3;c++){m->cue[c][0]=0;m->cue[c][1]=1;m->cue[c][2]=-1;m->cue[c][3]=-1;}
     char path[896];snprintf(path,sizeof path,"%s/audio-cues.txt",root);FILE *f=fopen(path,"r");
-    if(f){int map[3][AUDIO_CUES];int ok=1;for(unsigned c=0;c<3;c++)for(unsigned i=0;i<AUDIO_CUES;i++){
-        char word[16];if(fscanf(f,"%15s",word)!=1){ok=0;break;}char *end;errno=0;long v=strtol(word,&end,10);
-        if(errno||*end||v< -1||v>9){ok=0;break;}map[c][i]=(int)v;
-    }char extra[2];if(fscanf(f,"%1s",extra)==1)ok=0;if(ok)memcpy(m->cue,map,sizeof map);fclose(f);}
+    if(f){
+        int map[3][AUDIO_CUES];int ok=1;
+        for(unsigned c=0;c<3&&ok;c++){
+            for(unsigned i=0;i<AUDIO_CUES;i++){
+                char word[16];if(fscanf(f,"%15s",word)!=1){ok=0;break;}char *end;errno=0;long v=strtol(word,&end,10);
+                if(errno||*end||v< -1||v>9){ok=0;break;}map[c][i]=(int)v;
+            }
+        }
+        char extra[2];if(fscanf(f,"%1s",extra)==1)ok=0;
+        if(ok)memcpy(m->cue,map,sizeof map);
+        fclose(f);
+    }
     return 1;
 }
 void audio_mix_control(AudioMix *m,unsigned track,int music,int fx,unsigned events){

@@ -79,6 +79,7 @@ test-session: src/session.c tests/test_session.c
 ASSETS ?= assets
 .PHONY: test-original
 test-original: test original-preview obstacle-preview
+	./q2-host --self-test --assets "$(ASSETS)"
 	./test-game "$(ASSETS)"
 	./test-camera "$(ASSETS)"
 	./test-menu "$(ASSETS)"

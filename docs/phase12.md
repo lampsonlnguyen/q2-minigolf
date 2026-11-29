@@ -25,3 +25,5 @@ Alternatively set SYSROOT to an equivalent Q2 runtime and headers directory. Cle
 - Confirm no regressions in music playback or card launcher, and check thermal/battery impact.
 
 Public CI cannot exercise proprietary assets; local original-resource tests are separate. Host and target build results are not evidence of on-device execution. No production release until hardware validation and outstanding physics/animation fidelity work.
+
+`q2-host --self-test --assets assets` uses the real runtime asset loader and renderer for all 54 holes, 216 gameplay renders and 153 camera samples. It never opens the device or changes state.dat. It reports mean load/render time and peak process RSS. The corresponding Q2 binary accepts the same flag for device-side measurements. Public CI exports host-validation tools for offline testing with a locally owned IPG. Host timings do not predict Q2 frame rates.

@@ -14,6 +14,7 @@
 #include <string.h>
 #include <sys/ioctl.h>
 #include <sys/mman.h>
+#include <sys/resource.h>
 #include <sys/socket.h>
 #include <sys/un.h>
 #include <time.h>
@@ -79,12 +80,50 @@ static int setup_session(const char *assets,const Q2UI *u){
     return round_restore(&menu.profile.round,&golf);
 }
 static double now(void){struct timespec t;if(clock_gettime(CLOCK_MONOTONIC,&t))return 0;return t.tv_sec+t.tv_nsec/1e9;}
+/* Use the actual card loader and renderer without opening the framebuffer,
+ * audio device, input socket or save file. Can also be run on a Q2 shell. */
+static int self_check(const char *assets){
+    double start=now(),load_time=0,frame_time=0,camera_time=0;
+    unsigned holes=0,frames=0,paths=0;
+    Q2UI u={0};
+    menu_init(&menu);
+    menu_draw(&menu,&menu_strings,&art,land);
+    for(u.course=0;u.course<3;u.course++){
+        for(u.hole=0;u.hole<COURSE_HOLES;u.hole++){
+            double t=now();
+            if(setup(assets,&u))return 1;
+            load_time+=now()-t;holes++;
+            t=now();
+            for(unsigned pose=0;pose<4;pose++){
+                original_frame(&art,&u,&golf,par,bg,land);frames++;
+                golf_select(&golf);
+            }
+            frame_time+=now()-t;
+            if(camera.count>1){
+                t=now();
+                for(unsigned step=0;step<=CAMERA_STEPS;step+=30){
+                    const CoursePlacements *scene=step<CAMERA_STEPS/2?&placements:&next_placements;
+                    if(camera_frame(&camera,step,course_data[0],course_sizes[0],course_data[1],course_sizes[1],&course_assets,scene,land))return 1;
+                    paths++;
+                }
+                camera_time+=now()-t;
+            }
+        }
+    }
+    struct rusage usage={0};
+    if(getrusage(RUSAGE_SELF,&usage))usage.ru_maxrss=0;
+    printf("Integrated original asset check: %u holes, %u gameplay frames, %u camera frames\n",holes,frames,paths);
+    printf("Elapsed %.3f s; mean setup %.2f ms; mean gameplay render %.2f ms; mean camera render %.2f ms; peak RSS %ld KiB\n",
+        now()-start,1000*load_time/holes,1000*frame_time/frames,1000*camera_time/paths,usage.ru_maxrss);
+    return holes==54&&frames==216&&paths==153?0:1;
+}
 int main(int argc,char **argv){
     const char *assets=DEFAULT_ASSETS,*device=NULL,*volume=NULL;
     /* Q2 audio=1 cards receive the output device and volume as argv[1:2].
        Retain the earlier positional asset-directory option for host debugging. */
-    int arg=1;
-    if(argc>1&&(!strcmp(argv[1],"plughw:0,0")||!strcmp(argv[1],"plug:bluealsa")||!strcmp(argv[1],"usb")||!strcmp(argv[1],"-")||!strcmp(argv[1],"null"))){device=argv[arg++];if(arg<argc&&strncmp(argv[arg],"--",2))volume=argv[arg++];}
+    int arg=1,self_test=argc>1&&!strcmp(argv[1],"--self-test");
+    if(self_test)arg++;
+    if(!self_test&&argc>1&&(!strcmp(argv[1],"plughw:0,0")||!strcmp(argv[1],"plug:bluealsa")||!strcmp(argv[1],"usb")||!strcmp(argv[1],"-")||!strcmp(argv[1],"null"))){device=argv[arg++];if(arg<argc&&strncmp(argv[arg],"--",2))volume=argv[arg++];}
     if(arg<argc&&!strcmp(argv[arg],"--assets")&&arg+1<argc){assets=argv[arg+1];arg+=2;}
     else if(arg<argc&&!device){assets=argv[arg++];}
     if(arg!=argc){fprintf(stderr,"Mini Golf: unexpected launch arguments\n");return 1;}
@@ -93,6 +132,7 @@ int main(int argc,char **argv){
     if(path_len<0||(size_t)path_len>=sizeof save_path)return 1;
     Q2UI u={0};int transition=0,rc=1,fb=-1,input=-1,bound=0,can_pan=0;uint32_t *mem=MAP_FAILED;struct fb_var_screeninfo v={0};struct fb_fix_screeninfo f={0};unsigned front=0,visible=0;
     if(setup_art(assets)){fprintf(stderr,"Missing or invalid original UI assets\n");goto done;}
+    if(self_test){rc=self_check(assets);goto done;}
     menu_init(&menu);srand((unsigned)time(NULL));
     if(profile_load(&menu.profile,save_path)<0){
         fprintf(stderr,"Mini Golf: invalid saved state at %s\n",save_path);
@@ -147,7 +187,7 @@ int main(int argc,char **argv){
                 if(a!=ACT_NONE)dirty=1;}}
     }
  done:
-    if(!rc&&(menu.dirty||(menu.round_active&&menu.profile.round.valid))){
+    if(!self_test&&!rc&&(menu.dirty||(menu.round_active&&menu.profile.round.valid))){
         int ok=1;
         if(menu.round_active&&menu.profile.round.valid&&!transition)
             ok=round_capture(&menu.profile.round,&golf)==0;
