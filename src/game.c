@@ -12,7 +12,7 @@
 void golf_init(Golf *g,double x,double y){*g=(Golf){.mode=PLACE,.x=x,.y=y};}
 int golf_init_hole(Golf *g,const CourseHole *h){if(!g||!h||!h->has_playfield)return -1;golf_init(g,h->tee_x,h->tee_y);g->hole=h;g->angle=-1.5707963267948966;return 0;}
 void golf_wheel(Golf *g,int steps){if(g->mode==AIM)g->angle=remainder(g->angle+steps*0.05235987756,6.28318530718);else if(g->mode==PLACE&&g->hole)g->x=fmax(g->hole->tee_min_x,fmin(g->hole->tee_max_x,g->x+steps));}
-void golf_select(Golf *g){switch(g->mode){case PLACE:g->mode=AIM;break;case AIM:g->mode=POWER;g->phase=g->power=0;break;case POWER:g->strokes++;g->shot_x=g->x;g->shot_y=g->y;g->roll_time=0;g->fast=0;g->vx=cos(g->angle)*g->power*360;g->vy=sin(g->angle)*g->power*360;g->mode=ROLL;break;case ROLL:g->fast=1;break;case PAUSED:g->mode=g->previous;break;default:break;}}
+void golf_select(Golf *g){switch(g->mode){case PLACE:g->mode=AIM;break;case AIM:g->mode=POWER;g->phase=g->power=0;break;case POWER:g->audio_events|=GOLF_PUTT;g->strokes++;g->shot_x=g->x;g->shot_y=g->y;g->roll_time=0;g->fast=0;g->vx=cos(g->angle)*g->power*360;g->vy=sin(g->angle)*g->power*360;g->mode=ROLL;break;case ROLL:g->fast=1;break;case PAUSED:g->mode=g->previous;break;default:break;}}
 void golf_menu(Golf *g){switch(g->mode){case POWER:g->mode=AIM;break;case AIM:if(!g->strokes)g->mode=PLACE;else{g->previous=AIM;g->mode=PAUSED;}break;case PAUSED:g->mode=g->previous;break;case FINISHED:break;default:g->previous=g->mode;g->mode=PAUSED;break;}}
 
 /* Group 0 has directed material pairs. The low byte is on the left of
@@ -67,10 +67,10 @@ static int cup_cross(Golf *g,double dx,double dy){
     double px=g->hole->cup.x-g->x,py=g->hole->cup.y-g->y,dd=dx*dx+dy*dy;
     double t=dd>0?fmax(0,fmin(1,(px*dx+py*dy)/dd)):0;
     if(hypot(px-t*dx,py-t*dy)>=CUP_RADIUS)return 0;
-    g->x=g->hole->cup.x;g->y=g->hole->cup.y;g->sunk=1;g->mode=FINISHED;return 1;
+    g->x=g->hole->cup.x;g->y=g->hole->cup.y;g->sunk=1;g->audio_events|=GOLF_CUP;g->mode=FINISHED;return 1;
 }
 static void finish_shot(Golf *g,int reset){
-    if(reset){g->x=g->shot_x;g->y=g->shot_y;}
+    if(reset){g->audio_events|=GOLF_HAZARD;g->x=g->shot_x;g->y=g->shot_y;}
     g->mode=g->strokes>=10?FINISHED:AIM;
 }
 static void advance(Golf *g,double dt){
@@ -91,6 +91,7 @@ static void advance(Golf *g,double dt){
            (including slope/object candidates) are deliberately not hazards. */
         if(g->hole&&before>1&&surface(g->hole,g->x,g->y)==1){finish_shot(g,1);return;}
         if(hit.t>1)return;
+        g->audio_events|=GOLF_BOUNCE;
         double dot=g->vx*hit.nx+g->vy*hit.ny;
         g->vx=(g->vx-2*dot*hit.nx)*REBOUND;g->vy=(g->vy-2*dot*hit.ny)*REBOUND;
         g->x+=hit.nx*EPS*8;g->y+=hit.ny*EPS*8;dt*=1-t;

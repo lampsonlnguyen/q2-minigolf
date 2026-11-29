@@ -6,7 +6,7 @@
 typedef struct { const char *s[MENU_TEXT_COUNT]; } MenuText;
 typedef enum { M_PLAY,M_MAIN,M_MODES,M_COURSE,M_HOLE,M_PAUSE,M_OPTIONS,M_HELP,M_INFO,M_SCORE,M_CONFIRM_EXIT,M_CONFIRM_MENU,M_END } MenuPage;
 typedef enum { M_NONE,M_DRAW,M_START,M_RESUME,M_EXIT,M_HOME } MenuAction;
-typedef struct { MenuPage page, parent; unsigned choice,course,hole,practice,player,info,scroll; int wheel; unsigned char strokes[18],pars[18]; } Menu;
+typedef struct { MenuPage page, parent; unsigned choice,course,hole,practice,player,info,scroll,music,fx,round_active; int wheel; unsigned char strokes[18],pars[18]; } Menu;
 int menu_text(MenuText *out,const uint8_t *d,size_t dn,const uint8_t *ix,size_t in);
 void menu_init(Menu *m);
 void menu_pause(Menu *m);

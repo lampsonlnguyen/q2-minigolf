@@ -2,6 +2,7 @@
 #include "original.h"
 #include "camera.h"
 #include "menu.h"
+#include "audio.h"
 #include <errno.h>
 #include <fcntl.h>
 #include <linux/fb.h>
@@ -75,7 +76,15 @@ static int setup(const char *assets,const Q2UI *u){
 }
 static double now(void){struct timespec t;if(clock_gettime(CLOCK_MONOTONIC,&t))return 0;return t.tv_sec+t.tv_nsec/1e9;}
 int main(int argc,char **argv){
-    const char *assets=argc>1?argv[1]:DEFAULT_ASSETS;Q2UI u={0};int rc=1,fb=-1,input=-1,bound=0,can_pan=0;uint32_t *mem=MAP_FAILED;struct fb_var_screeninfo v={0};struct fb_fix_screeninfo f={0};unsigned front=0,visible=0;
+    const char *assets=DEFAULT_ASSETS,*device=NULL,*volume=NULL;
+    /* Q2 audio=1 cards receive the output device and volume as argv[1:2].
+       Retain the earlier positional asset-directory option for host debugging. */
+    int arg=1;
+    if(argc>1&&(!strcmp(argv[1],"plughw:0,0")||!strcmp(argv[1],"plug:bluealsa")||!strcmp(argv[1],"usb")||!strcmp(argv[1],"-")||!strcmp(argv[1],"null"))){device=argv[arg++];if(arg<argc&&strncmp(argv[arg],"--",2))volume=argv[arg++];}
+    if(arg<argc&&!strcmp(argv[arg],"--assets")&&arg+1<argc){assets=argv[arg+1];arg+=2;}
+    else if(arg<argc&&!device){assets=argv[arg++];}
+    if(arg!=argc){fprintf(stderr,"Mini Golf: unexpected launch arguments\n");return 1;}
+    Q2UI u={0};int rc=1,fb=-1,input=-1,bound=0,can_pan=0;uint32_t *mem=MAP_FAILED;struct fb_var_screeninfo v={0};struct fb_fix_screeninfo f={0};unsigned front=0,visible=0;
     if(setup_art(assets)){fprintf(stderr,"Missing or invalid original UI assets\n");goto done;}
     menu_init(&menu);srand((unsigned)time(NULL));
     fb=open("/dev/fb0",O_RDWR|O_CLOEXEC);if(fb<0||ioctl(fb,FBIOGET_VSCREENINFO,&v)||ioctl(fb,FBIOGET_FSCREENINFO,&f)){perror("framebuffer");goto done;}
@@ -87,8 +96,12 @@ int main(int argc,char **argv){
     struct sockaddr_un addr={.sun_family=AF_UNIX,.sun_path=SOCKET_PATH};
     if(bind(input,(struct sockaddr*)&addr,sizeof addr)){perror("input socket (remove stale socket only if no instance is running)");goto done;}bound=1;
     struct sigaction sa={.sa_handler=halt};sigemptyset(&sa.sa_mask);sigaction(SIGTERM,&sa,NULL);sigaction(SIGINT,&sa,NULL);
+    audio_start(assets,device,volume);
     double last=now(),transition_time=0;int dirty=1,transition=0;rc=0;
     while(!stop){
+        unsigned track=menu.round_active?3+u.course:(menu.page==M_COURSE?menu.choice:menu.course);
+        audio_control(track,menu.music,menu.fx);
+        audio_play(golf.audio_events);golf.audio_events=0;
         int active=transition||(menu.page==M_PLAY&&(golf.mode==ROLL||golf.mode==POWER));
         if(dirty||active){
             if(transition){unsigned step=(unsigned)fmin(CAMERA_STEPS,transition_time*30);
@@ -101,12 +114,12 @@ int main(int argc,char **argv){
             else golf_tick(&golf,dt);
             dirty=1;}last=t;
         if(ready<0){if(errno==EINTR)continue;rc=1;break;}if(p.revents&(POLLERR|POLLHUP|POLLNVAL)){rc=1;break;}
-        if(p.revents&POLLIN){for(int i=0;i<64;i++){char msg[64];ssize_t n=recv(input,msg,sizeof msg-1,MSG_TRUNC);if(n<0){if(errno==EAGAIN||errno==EWOULDBLOCK)break;if(errno==EINTR)continue;rc=1;stop=1;break;}if(n<=0||n>=(ssize_t)sizeof msg)continue;msg[n]=0;if(transition){if(!strcmp(msg,"k u 218")||!strcmp(msg,"k u 170")){transition=0;if(setup(assets,&u)){rc=1;stop=1;break;}dirty=1;}continue;}
+        if(p.revents&POLLIN){for(int i=0;i<64;i++){char msg[64];ssize_t n=recv(input,msg,sizeof msg-1,MSG_TRUNC);if(n<0){if(errno==EAGAIN||errno==EWOULDBLOCK)break;if(errno==EINTR)continue;rc=1;stop=1;break;}if(n<=0||n>=(ssize_t)sizeof msg)continue;msg[n]=0;if(!strncmp(msg,"v ",2)){audio_volume(msg);continue;}if(transition){if(!strcmp(msg,"k u 218")||!strcmp(msg,"k u 170")){transition=0;if(setup(assets,&u)){rc=1;stop=1;break;}dirty=1;}continue;}
                 unsigned old_course=u.course,old_hole=u.hole;int finished=menu.page==M_PLAY&&golf.mode==FINISHED;
                 Action a=menu_game_input(&menu,&u,&golf,msg,par);if(a==ACT_EXIT){stop=1;break;}if(a==ACT_LOAD){
                     if(finished&&u.course==old_course&&u.hole==old_hole+1&&camera.count==CAMERA_STEPS+1){transition=1;transition_time=0;last=now();}
                     else if(setup(assets,&u)){rc=1;stop=1;break;}
                 }if(a!=ACT_NONE)dirty=1;}}
     }
- done:free(text_data);release_course();for(unsigned i=0;i<4;i++)free(art_data[i]);if(mem!=MAP_FAILED){if(visible!=front){v.yoffset=front;ioctl(fb,FBIOPAN_DISPLAY,&v);}munmap(mem,f.smem_len);}if(input>=0)close(input);if(bound)unlink(SOCKET_PATH);if(fb>=0)close(fb);return rc;
+ done:audio_stop();free(text_data);release_course();for(unsigned i=0;i<4;i++)free(art_data[i]);if(mem!=MAP_FAILED){if(visible!=front){v.yoffset=front;ioctl(fb,FBIOPAN_DISPLAY,&v);}munmap(mem,f.smem_len);}if(input>=0)close(input);if(bound)unlink(SOCKET_PATH);if(fb>=0)close(fb);return rc;
 }

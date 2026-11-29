@@ -145,3 +145,7 @@ See [Phase 8 notes](docs/phase8.md) for decoded camera paths, directional golfer
 ## Phase 9 — reconstructed original menu flow (partial)
 
 See [Phase 9 notes](docs/phase9.md). Re-import the IPG to include `jdmg0.en`. The card now opens the title menu rather than jumping directly into a hole. Persistent saves, multiplayer, unlocks, audio and system options are not implemented yet; unavailable actions are marked in the menu.
+
+## Phase 10 — original audio (partial)
+
+Run `python3 tools/prepare_audio.py assets` on the host after importing your IPG. It requires FFmpeg and writes local streamed PCM under `assets/audio/`. Copy the assets directory to the card. The Q2 build links the stock ALSA runtime (`libasound.so.2`) and uses Q2 Pod's audio route grant. See [Phase 10 notes](docs/phase10.md) for sound mapping limitations, tests and device requirements.
