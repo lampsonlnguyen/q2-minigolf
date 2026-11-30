@@ -37,6 +37,20 @@ int course_hole(const uint8_t *data,size_t dn,const uint8_t *index,size_t in,uns
     for(size_t k=pos+4;k<pos+length;k+=8)if(u16(p+k+4)==0&&u16(p+k+6)==1){out->cup=(CoursePoint){(int16_t)u16(p+k),(int16_t)u16(p+k+2)};cups++;}
     pos+=length;
     if(cups!=1||n-pos<12||u32(p+pos)!=12||(int16_t)u16(p+pos+4)!=out->cup.x||(int16_t)u16(p+pos+6)!=out->cup.y||u16(p+pos+8)!=1||u16(p+pos+10)!=0)return -1;
+    pos+=12;
+    /* Full original records have a 260-byte slot table and a 12-byte
+       trailer. Minimal geometry-only fixtures can omit both. */
+    if(pos<n){
+        if(n-pos!=272||u32(p+pos)!=260||u32(p+pos+260)!=12)return -1;
+        for(unsigned i=0;i<16;i++){
+            const uint8_t *q=p+pos+4+16*i;
+            out->transport[i]=(CourseTransportSlot){(int16_t)u16(q),(int16_t)u16(q+2),{u32(q+4),u32(q+8)},u32(q+12)};
+        }
+        for(size_t i=0;i<out->edge_count[0];i++)for(unsigned side=0;side<2;side++){
+            int slot=course_trigger_index((out->edges[0][i].material>>(8*side))&255);
+            if(slot>=0)out->transport_mask|=(uint16_t)(1u<<slot);
+        }
+    }
     /* Material byte 4 consistently outlines the tee region. Bounding box
        is a conservative approximation for irregular tee polygons. */
     double xmin=32767,xmax=-32768,ymin=32767,ymax=-32768;
@@ -155,6 +169,37 @@ double course_region_entry(const CourseHole *h,int material,double x,double y,do
         t=fmax(0,fmin(1,t));if(t<best)best=t;
     }
     if(found&&surface_axis(h,x,y,0)==material&&surface_axis(h,y,x,1)==material)return 0;
+    return best;
+}
+int course_transport_kind(const CourseTransportSlot *s){
+    if(!s||s->parameter[0]||s->parameter[1])return 0;
+    if(s->flags==0x40||s->flags==0x4c)return 1;
+    if((s->flags==0x4f||s->flags==0x8f)&&(s->x||s->y))return 2;
+    return 0;
+}
+int course_transport_target(const CourseHole *h,unsigned slot,double x,double y,double *tx,double *ty){
+    if(!h||!tx||!ty||slot>=16||!(h->transport_mask&(1u<<slot))||!isfinite(x)||!isfinite(y))return 0;
+    const CourseTransportSlot *s=&h->transport[slot];
+    int kind=course_transport_kind(s);if(!kind)return 0;
+    double a=s->x+(kind==2?x:0),b=s->y+(kind==2?y:0);
+    if(a<0||a>256||b<0||b>256)return 0;
+    int material=course_surface(h,a,b);
+    /* Never land directly in water, on a rim, in another trigger, or on
+       an unclassified region. This also prevents instantaneous cycles. */
+    if(material!=3&&material!=4&&!slope_code(material))return 0;
+    *tx=a;*ty=b;return kind;
+}
+double course_transport_entry(const CourseHole *h,double x,double y,double dx,double dy,double limit,double *tx,double *ty,int *kind){
+    if(!h||!tx||!ty||!kind||!isfinite(limit)||limit<0)return 2;
+    double best=2;*kind=0;
+    for(unsigned i=0;i<16;i++){
+        if(!(h->transport_mask&(1u<<i))||!course_transport_kind(&h->transport[i]))continue;
+        double t=course_region_entry(h,0x30+(int)i,x,y,dx,dy);
+        if(t>1||t>=limit||t>=best)continue;
+        double a,b;
+        int k=course_transport_target(h,i,x+dx*t,y+dy*t,&a,&b);
+        if(k){best=t;*tx=a;*ty=b;*kind=k;}
+    }
     return best;
 }
 int course_wall(const CourseEdge *e){

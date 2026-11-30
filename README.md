@@ -169,3 +169,7 @@ See [Phase 13B notes](docs/phase13b.md). The original terrain encodes 24 directi
 ## Phase 13C — water hazards and object-trigger links (partial)
 
 See [Phase 13C notes](docs/phase13c.md). Swept water recovery is implemented, and original object-slot links are validated during hole loading. Moving trap collision timing and shortcut behavior remain unresolved.
+
+## Phase 13D — shortcut transport (partial)
+
+See [Phase 13D notes](docs/phase13d.md). Simple original slot destinations and relative passages now drive guarded ball transport. Advanced flags, launch timing and exact original motion remain unresolved.

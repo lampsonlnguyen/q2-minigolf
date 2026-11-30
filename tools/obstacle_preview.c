@@ -16,7 +16,7 @@ static uint16_t frame[320*240];
 static int ppm(const char *p,const uint16_t *f,unsigned w,unsigned hgt){FILE *out=fopen(p,"wb");if(!out)return -1;fprintf(out,"P6\n%u %u\n255\n",w,hgt);for(size_t j=0;j<(size_t)w*hgt;j++){unsigned v=f[j];unsigned char rgb[3]={(v>>11)*255/31,((v>>5)&63)*255/63,(v&31)*255/31};if(fwrite(rgb,1,3,out)!=3){fclose(out);return -1;}}return fclose(out);}
 int main(int argc,char **argv){
     if(argc!=2&&argc!=3){fprintf(stderr,"usage: %s ASSETS [OUTPUT_PREFIX]\n",argv[0]);return 2;}
-    unsigned ts=0,ta=0,tf=0,to=0,tv=0,te=0,tp=0,water_edges=0,water_holes=0,trigger_slots=0,trigger_holes=0,properties=0;
+    unsigned ts=0,ta=0,tf=0,to=0,tv=0,te=0,tp=0,water_edges=0,water_holes=0,trigger_slots=0,trigger_holes=0,properties=0,absolute=0,relative=0,safe=0;
     for(unsigned c=0;c<3;c++){
         size_t n[4]={0};uint8_t *d[4];const char *suffix[]={"","0","sheets","sheets0"};for(unsigned i=0;i<4;i++){d[i]=load(argv[1],suffix[i],c,&n[i]);assert(d[i]);}
         assert(!course_art(&a,d[0],n[0],d[1],n[1],d[2],n[2],d[3],n[3]));
@@ -38,7 +38,16 @@ int main(int argc,char **argv){
         for(unsigned i=0;i<18;i++){
             CourseObjects o;CoursePlacements pl;assert(!course_hole(d[0],n[0],d[1],n[1],i,&h));assert(!course_objects(&o,d[0],n[0],d[1],n[1],i,h.tail_offset));
             uint16_t mask=0;assert(!course_linked_slots(&h,&o,&mask));trigger_holes+=mask!=0;
-            for(unsigned j=0;j<16;j++)if(mask&(1u<<j)){trigger_slots++;CourseObjects bad_slot=o;memset(&bad_slot.slots[j],0,sizeof bad_slot.slots[j]);uint16_t ignored;assert(course_linked_slots(&h,&bad_slot,&ignored));}
+            for(unsigned j=0;j<16;j++)if(mask&(1u<<j)){trigger_slots++;
+                assert(h.transport_mask==mask);
+                const CourseTransportSlot *s=&h.transport[j];
+                assert(s->x==o.slots[j].x&&s->y==o.slots[j].y&&s->flags==o.slots[j].unknown[2]&&s->parameter[0]==o.slots[j].unknown[0]&&s->parameter[1]==o.slots[j].unknown[1]);
+                int type=course_transport_kind(s);absolute+=type==1;relative+=type==2;
+                double sx=0,sy=0,tx=0,ty=0;unsigned points=0;
+                for(size_t k=0;k<h.edge_count[0];k++){CourseEdge e=h.edges[0][k];if((e.material&255)!=0x30+j&&(e.material>>8)!=0x30+j)continue;sx+=h.vertices[e.a].x+h.vertices[e.b].x;sy+=h.vertices[e.a].y+h.vertices[e.b].y;points+=2;}
+                assert(points);
+                safe+=course_transport_target(&h,j,sx/points,sy/points,&tx,&ty)!=0;
+                CourseObjects bad_slot=o;memset(&bad_slot.slots[j],0,sizeof bad_slot.slots[j]);uint16_t ignored;assert(course_linked_slots(&h,&bad_slot,&ignored));}
             unsigned wet=0;
             for(size_t j=0;j<h.edge_count[0];j++){
                 CourseEdge e=h.edges[0][j];properties+=e.property!=0;
@@ -66,5 +75,7 @@ int main(int argc,char **argv){
     printf("Total: %u sprites (%u blank), %u sequences, %u frame references, %u extra objects, %u nonzero slots; 54 holes validated\n",ts,te,ta,tf,to,tv);printf("%u scene placements rendered at two sequence steps\n",tp);
     assert(water_edges==206&&water_holes==10&&trigger_slots==46&&trigger_holes==27&&properties==121);
     printf("%u water boundary labels in %u holes; %u linked object slots in %u holes; %u nonzero edge properties preserved\n",water_edges,water_holes,trigger_slots,trigger_holes,properties);
+    assert(absolute==27&&relative==10&&safe>20);
+    printf("%u simple absolute records; %u relative records; %u safe destinations at representative trigger centers\n",absolute,relative,safe);
     return 0;
 }

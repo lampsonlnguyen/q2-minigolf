@@ -68,6 +68,16 @@ static void advance(Golf *g,double dt){
            center to avoid skipping narrow channels at high putt speed.
            A solid wall encountered first protects the ball. */
         double water=course_region_entry(g->hole,COURSE_WATER,g->x,g->y,dx,dy);
+        double tx=0,ty=0;int transport=0;
+        double entry=course_transport_entry(g->hole,g->x,g->y,dx,dy,fmin(water,hit.t),&tx,&ty,&transport);
+        if(transport&&entry<=t){
+            if(entry>EPS&&cup_cross(g,dx*(entry-EPS),dy*(entry-EPS)))return;
+            g->x=tx;g->y=ty;
+            /* Provisional: tunnels release at rest, relative passages
+               preserve momentum. Do not add a stroke or infer a sound. */
+            if(transport==1)g->vx=g->vy=0;
+            return;
+        }
         if(water<=t&&water<hit.t){
             /* Give water precedence on an exact tie with cup capture;
                a cup strictly before it remains valid. */

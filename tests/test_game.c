@@ -92,6 +92,36 @@ static void water_physics(void){
     assert(course_trigger_index(0x30)==0&&course_trigger_index(0x33)==3&&course_trigger_index(0x3f)==15);
     assert(course_trigger_index(0x2f)==-1&&course_trigger_index(0x40)==-1);
 }
+static void transport_physics(void){
+    static CourseHole h;h.has_playfield=1;h.tee_x=10;h.tee_y=20;h.cup=(CoursePoint){220,220};
+    h.vertex_count=8;
+    h.vertices[0]=(CoursePoint){0,0};h.vertices[1]=(CoursePoint){100,0};h.vertices[2]=(CoursePoint){100,100};h.vertices[3]=(CoursePoint){0,100};
+    h.vertices[4]=(CoursePoint){20,10};h.vertices[5]=(CoursePoint){22,10};h.vertices[6]=(CoursePoint){22,30};h.vertices[7]=(CoursePoint){20,30};
+    h.edge_count[0]=8;
+    for(unsigned i=0;i<4;i++){h.edges[0][i]=(CourseEdge){i,(i+1)%4,0,0x103,0x800};h.edges[0][4+i]=(CourseEdge){4+i,4+(i+1)%4,0,0x330,0x800};}
+    h.transport_mask=1;h.transport[0]=(CourseTransportSlot){60,40,{0,0},0x40};
+    double x=0,y=0;int kind=0;
+    assert(course_transport_kind(&h.transport[0])==1);
+    assert(course_transport_target(&h,0,21,20,&x,&y)==1&&x==60&&y==40);
+    assert(fabs(course_transport_entry(&h,10,20,20,0,1,&x,&y,&kind)-.5)<1e-8&&kind==1);
+    assert(course_transport_entry(&h,10,20,20,0,.4,&x,&y,&kind)==2);
+    Golf g;assert(!golf_init_hole(&g,&h));g.mode=ROLL;g.strokes=1;g.vx=360;g.shot_x=10;g.shot_y=20;
+    golf_tick(&g,.1);assert(g.mode==AIM&&g.x==60&&g.y==40&&g.strokes==1&&!g.sunk&&!(g.audio_events&GOLF_HAZARD));
+    h.transport[0]=(CourseTransportSlot){30,0,{0,0},0x4f};
+    assert(course_transport_target(&h,0,20,20,&x,&y)==2&&x==50&&y==20);
+    golf_init_hole(&g,&h);g.mode=ROLL;g.strokes=1;g.vx=360;golf_tick(&g,.1);assert(g.mode==ROLL&&g.x>50&&g.vx>0&&g.strokes==1);
+    h.transport[0]=(CourseTransportSlot){21,20,{0,0},0x4c};
+    assert(!course_transport_target(&h,0,20,20,&x,&y));
+    h.transport[0]=(CourseTransportSlot){-20,0,{0,0},0x8f};
+    assert(!course_transport_target(&h,0,20,20,&x,&y));
+    h.transport[0]=(CourseTransportSlot){60,40,{0,0},0x340};
+    assert(!course_transport_kind(&h.transport[0]));
+    h.transport[0].flags=0x40;h.transport[0].parameter[1]=1;
+    assert(!course_transport_kind(&h.transport[0]));
+    assert(!course_transport_target(&h,16,20,20,&x,&y));
+    assert(!course_transport_target(&h,0,NAN,20,&x,&y));
+    h.transport_mask=0;assert(course_transport_entry(&h,10,20,20,0,1,&x,&y,&kind)==2);
+}
 static unsigned char *read_blob(const char *root,const char *name,size_t *n){
     char path[1024];int len=snprintf(path,sizeof path,"%s/%s",root,name);assert(len>0&&(size_t)len<sizeof path);
     FILE *f=fopen(path,"rb");assert(f);assert(!fseek(f,0,SEEK_END));long size=ftell(f);assert(size>0);rewind(f);
@@ -134,4 +164,4 @@ static void original_shots(const char *root){
     assert(slope_holes==50&&codes==0xffffffu);
     printf("%u original-hole shot traces terminated across 54 holes; 24 slope codes in %u holes\n",shots,slope_holes);
 }
-int main(int argc,char **argv){physics();collision_and_hazards();slope_physics();water_physics();if(argc>1)original_shots(argv[1]);Golf g;golf_init(&g,0,0);golf_select(&g);assert(g.mode==AIM);golf_wheel(&g,2);assert(g.angle>0);golf_select(&g);for(int i=0;i<5;i++)golf_tick(&g,.1);assert(g.power>.49&&g.power<.51);golf_menu(&g);assert(g.mode==AIM);golf_select(&g);golf_tick(&g,.1);golf_select(&g);assert(g.mode==ROLL&&g.strokes==1);golf_menu(&g);assert(g.mode==PAUSED);golf_select(&g);for(int i=0;i<100;i++)golf_tick(&g,.1);assert(g.mode==AIM);return 0;}
+int main(int argc,char **argv){physics();collision_and_hazards();slope_physics();water_physics();transport_physics();if(argc>1)original_shots(argv[1]);Golf g;golf_init(&g,0,0);golf_select(&g);assert(g.mode==AIM);golf_wheel(&g,2);assert(g.angle>0);golf_select(&g);for(int i=0;i<5;i++)golf_tick(&g,.1);assert(g.power>.49&&g.power<.51);golf_menu(&g);assert(g.mode==AIM);golf_select(&g);golf_tick(&g,.1);golf_select(&g);assert(g.mode==ROLL&&g.strokes==1);golf_menu(&g);assert(g.mode==PAUSED);golf_select(&g);for(int i=0;i<100;i++)golf_tick(&g,.1);assert(g.mode==AIM);return 0;}
