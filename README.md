@@ -173,3 +173,7 @@ See [Phase 13C notes](docs/phase13c.md). Swept water recovery is implemented, an
 ## Phase 13D — shortcut transport (partial)
 
 See [Phase 13D notes](docs/phase13d.md). Simple original slot destinations and relative passages now drive guarded ball transport. Advanced flags, launch timing and exact original motion remain unresolved.
+
+## Phase 13E — original putting presentation (partial)
+
+See [Phase 13E notes](docs/phase13e.md). Restores the original translucent golfer variants and club-shaped power cursor. Separate swing frames and original contact timing are not established.

@@ -122,6 +122,20 @@ static void transport_physics(void){
     assert(!course_transport_target(&h,0,NAN,20,&x,&y));
     h.transport_mask=0;assert(course_transport_entry(&h,10,20,20,0,1,&x,&y,&kind)==2);
 }
+static void putting_contact(void){
+    Golf g;golf_init(&g,20,30);golf_select(&g);golf_select(&g);
+    golf_tick(&g,.1);
+    double power=g.power;
+    assert(g.mode==POWER&&!g.strokes&&!g.audio_events&&g.x==20&&g.y==30);
+    golf_select(&g);
+    assert(g.mode==ROLL&&g.strokes==1&&g.audio_events==GOLF_PUTT);
+    assert(g.x==20&&g.y==30&&fabs(g.vx-power*360)<1e-9);
+    g.audio_events=0;golf_select(&g);
+    assert(g.fast&&g.strokes==1&&!g.audio_events);
+    golf_tick(&g,.1);assert(g.x>20&&g.strokes==1&&!g.audio_events);
+    golf_init(&g,20,30);golf_select(&g);golf_select(&g);golf_tick(&g,.1);golf_menu(&g);
+    assert(g.mode==AIM&&!g.strokes&&!g.audio_events);
+}
 static unsigned char *read_blob(const char *root,const char *name,size_t *n){
     char path[1024];int len=snprintf(path,sizeof path,"%s/%s",root,name);assert(len>0&&(size_t)len<sizeof path);
     FILE *f=fopen(path,"rb");assert(f);assert(!fseek(f,0,SEEK_END));long size=ftell(f);assert(size>0);rewind(f);
@@ -164,4 +178,4 @@ static void original_shots(const char *root){
     assert(slope_holes==50&&codes==0xffffffu);
     printf("%u original-hole shot traces terminated across 54 holes; 24 slope codes in %u holes\n",shots,slope_holes);
 }
-int main(int argc,char **argv){physics();collision_and_hazards();slope_physics();water_physics();transport_physics();if(argc>1)original_shots(argv[1]);Golf g;golf_init(&g,0,0);golf_select(&g);assert(g.mode==AIM);golf_wheel(&g,2);assert(g.angle>0);golf_select(&g);for(int i=0;i<5;i++)golf_tick(&g,.1);assert(g.power>.49&&g.power<.51);golf_menu(&g);assert(g.mode==AIM);golf_select(&g);golf_tick(&g,.1);golf_select(&g);assert(g.mode==ROLL&&g.strokes==1);golf_menu(&g);assert(g.mode==PAUSED);golf_select(&g);for(int i=0;i<100;i++)golf_tick(&g,.1);assert(g.mode==AIM);return 0;}
+int main(int argc,char **argv){physics();collision_and_hazards();slope_physics();water_physics();transport_physics();putting_contact();if(argc>1)original_shots(argv[1]);Golf g;golf_init(&g,0,0);golf_select(&g);assert(g.mode==AIM);golf_wheel(&g,2);assert(g.angle>0);golf_select(&g);for(int i=0;i<5;i++)golf_tick(&g,.1);assert(g.power>.49&&g.power<.51);golf_menu(&g);assert(g.mode==AIM);golf_select(&g);golf_tick(&g,.1);golf_select(&g);assert(g.mode==ROLL&&g.strokes==1);golf_menu(&g);assert(g.mode==PAUSED);golf_select(&g);for(int i=0;i<100;i++)golf_tick(&g,.1);assert(g.mode==AIM);return 0;}

@@ -23,14 +23,36 @@ static void original_poses(const char *root){
     const char *names[]={"jdmg","jdmg0","jdmgsheets","jdmgsheets0"};uint8_t *d[4];size_t n[4];OriginalArt art;
     for(unsigned i=0;i<4;i++)d[i]=read_blob(root,names[i],&n[i]);
     assert(!original_art(&art,d[0],n[0],d[1],n[1],d[2],n[2],d[3],n[3]));
-    static uint16_t frames[16][ORIGINAL_W*ORIGINAL_H];
+    assert(art.sprites[22].sheet==3&&art.sprites[23].sheet==3);
+    static uint16_t frames[16][ORIGINAL_W*ORIGINAL_H],ghost[ORIGINAL_W*ORIGINAL_H];
+    /* Compare original atlas pixels, not just an approximate screenshot. */
+    for(unsigned sex=0;sex<2;sex++){
+        OriginalSprite a=art.sprites[20+sex],b=art.sprites[22+sex];
+        OriginalImage aa=art.images[a.sheet],bb=art.images[b.sheet];
+        for(unsigned y=0;y<a.h;y++)for(unsigned x=0;x<a.w;x++){
+            const uint8_t *p=aa.data+4*aa.data[1024+(size_t)(aa.h-1-a.y-y)*aa.w+a.x+x];
+            const uint8_t *q=bb.data+4*bb.data[1024+(size_t)(bb.h-1-b.y-y)*bb.w+b.x+x];
+            assert((p[3]!=0)==(q[3]!=0));
+            if(p[3])assert(p[3]==255&&q[3]==128&&!memcmp(p,q,3));
+        }
+    }
     for(unsigned female=0;female<2;female++)for(unsigned i=0;i<8;i++){
         unsigned id=female*8+i;original_golfer(&art,frames[id],160,120,1.5707963267948966-i*0.7853981633974483,female);
         unsigned pixels=0;for(unsigned j=0;j<ORIGINAL_W*ORIGINAL_H;j++)pixels+=frames[id][j]!=0;
         assert(pixels>100);for(unsigned j=0;j<id;j++)assert(memcmp(frames[j],frames[id],sizeof frames[id]));
+        memset(ghost,0,sizeof ghost);
+        original_golfer_pose(&art,ghost,160,120,1.5707963267948966-i*0.7853981633974483,female,1);
+        unsigned changed=0;
+        for(unsigned j=0;j<ORIGINAL_W*ORIGINAL_H;j++){
+            unsigned src=frames[id][j];
+            unsigned expected=(((src>>11)*128+127)/255)<<11|((((src>>5)&63)*128+127)/255)<<5|((src&31)*128+127)/255;
+            assert(ghost[j]==expected);
+            changed+=ghost[j]!=src;
+        }
+        assert(changed>100);
     }
     for(unsigned i=0;i<4;i++)free(d[i]);
-    puts("16 distinct original directional golfer poses rendered");
+    puts("16 opaque and 16 matching half-alpha original golfer poses rendered");
 }
 static void original_paths(const char *root){
     static CourseHole h;static uint16_t land[QW*QH],prev[QW*QH];static CourseArt art;

@@ -26,6 +26,12 @@ int original_art(OriginalArt *out,const uint8_t *d,size_t dn,const uint8_t *ix,s
         if(record(d,dn,ix,in,i,0x30,&p,&n,&wh))return -1;
         if(n!=36){if(i==3||i==4||i==11||i==12)continue;return -1;}
         OriginalSprite s={le(p),le(p+4),le(p+8),le(p+12),le(p+16),le(p+20),le(p+24),le(p+28),le(p+32),1};
+        /* The two ghost golfer descriptors carry sheet=0 in this IPG,
+           but their exact rectangles are in the 220x84 half-alpha atlas.
+           Restrict the correction to the observed Mini Golf 1.0 layout. */
+        if((i==22||i==23)&&s.sheet==0&&s.x==24&&s.y==(i-22)*42&&s.w==196&&s.h==42&&
+           s.dx==2&&s.dy==1&&s.canvas_w==200&&s.canvas_h==45&&
+           out->images[3].w==220&&out->images[3].h==84)s.sheet=3;
         if(s.sheet>=4)return -1;
         OriginalImage im=out->images[s.sheet];
         if(!s.w||!s.h||s.x>im.w||s.y>im.h||s.w>im.w-s.x||s.h>im.h-s.y||s.dx>s.canvas_w||s.dy>s.canvas_h||s.w>s.canvas_w-s.dx||s.h>s.canvas_h-s.dy)return -1;
@@ -35,12 +41,22 @@ int original_art(OriginalArt *out,const uint8_t *d,size_t dn,const uint8_t *ix,s
 }
 static uint16_t rgb(const uint8_t *p){return (uint16_t)((p[0]>>3)<<11|(p[1]>>2)<<5|(p[2]>>3));}
 static void put(uint16_t *f,int x,int y,uint16_t c){if(x>=0&&x<ORIGINAL_W&&y>=0&&y<ORIGINAL_H)f[y*ORIGINAL_W+x]=c;}
+static uint16_t blend(uint16_t dst,uint16_t src,unsigned alpha){
+    unsigned inv=255-alpha;
+    unsigned r=((src>>11)*alpha+(dst>>11)*inv+127)/255;
+    unsigned g=(((src>>5)&63)*alpha+((dst>>5)&63)*inv+127)/255;
+    unsigned b=((src&31)*alpha+(dst&31)*inv+127)/255;
+    return (uint16_t)(r<<11|g<<5|b);
+}
 static void crop(const OriginalImage *im,uint16_t *f,unsigned sx,unsigned sy,unsigned w,unsigned h,int x,int y,unsigned dw,unsigned dh){
     if(!im||!im->data||!w||!h||!dw||!dh||sx>im->w||sy>im->h||w>im->w-sx||h>im->h-sy)return;
     for(unsigned j=0;j<dh;j++)for(unsigned i=0;i<dw;i++){
         unsigned px=sx+i*w/dw,py=sy+j*h/dh;
         const uint8_t *p=im->data+4*im->data[1024+(size_t)(im->h-1-py)*im->w+px];
-        if(p[3])put(f,x+(int)i,y+(int)j,rgb(p));
+        int xx=x+(int)i,yy=y+(int)j;
+        if(!p[3]||xx<0||xx>=ORIGINAL_W||yy<0||yy>=ORIGINAL_H)continue;
+        uint16_t *dst=&f[yy*ORIGINAL_W+xx];
+        *dst=p[3]==255?rgb(p):blend(*dst,rgb(p),p[3]);
     }
 }
 void original_sprite(const OriginalArt *a,unsigned id,uint16_t *f,int x,int y){
@@ -72,15 +88,18 @@ unsigned original_direction(double angle){
     double step=remainder(1.5707963267948966-angle,6.283185307179586)*1.2732395447351628;
     return (unsigned)((lround(step)+8)%8);
 }
-void original_golfer(const OriginalArt *a,uint16_t *f,int x,int y,double angle,unsigned female){
+void original_golfer_pose(const OriginalArt *a,uint16_t *f,int x,int y,double angle,unsigned female,unsigned ghost){
     if(!a||!f)return;
-    OriginalSprite s=a->sprites[female?20:21];
+    OriginalSprite s=a->sprites[(ghost?22:20)+(female?0:1)];
     if(!s.valid||s.sheet>=4||s.w!=196||s.h!=42)return;
     unsigned cell=original_direction(angle),left=cell*25;
     /* The trimmed strip starts two pixels into its 200px canvas. */
     unsigned begin=left>2?left:2,end=left+25<198?left+25:198;
     crop(&a->images[s.sheet],f,s.x+begin-2,s.y,end-begin,s.h,
          x-12+(int)(begin-left),y-40,end-begin,s.h);
+}
+void original_golfer(const OriginalArt *a,uint16_t *f,int x,int y,double angle,unsigned female){
+    original_golfer_pose(a,f,x,y,angle,female,0);
 }
 static void ball(const OriginalArt *a,uint16_t *f,int x,int y){
     /* Atlas has three 24px ball images; use the first as a scaled placeholder
@@ -107,22 +126,28 @@ void original_frame(const OriginalArt *a,const Q2UI *u,const Golf *g,unsigned pa
     if(g->mode==PLACE||g->mode==AIM||g->mode==POWER){
         /* Manual shows a circular clear area over a faded map. Radius and fade
            are visual approximations, not recovered original constants. */
-        int r=g->mode==PLACE?30:47;
-        for(int j=0;j<ORIGINAL_H;j++)for(int i=0;i<ORIGINAL_W;i++)if((i-x)*(i-x)+(j-y)*(j-y)>r*r)f[j*ORIGINAL_W+i]=fade(f[j*ORIGINAL_W+i]);
+        int r=g->mode==PLACE?30:g->mode==POWER?60:47;
+        /* The illustrated power screen clears the area around the bottom
+           meter, rather than the ball. Radius is estimated from the manual. */
+        int cx=g->mode==POWER?160:x,cy=g->mode==POWER?240:y;
+        for(int j=0;j<ORIGINAL_H;j++)for(int i=0;i<ORIGINAL_W;i++)if((i-cx)*(i-cx)+(j-cy)*(j-cy)>r*r)f[j*ORIGINAL_W+i]=fade(f[j*ORIGINAL_W+i]);
     }
     if(g->mode==AIM||g->mode==POWER){
         for(int k=9;k<=42;k+=5)put(f,x+(int)lround(cos(g->angle)*k),y+(int)lround(sin(g->angle)*k),0xffff);
-        /* Directional pose follows aim, with a provisional offset beside the ball. */
-        original_golfer(a,f,x-(int)lround(12*sin(g->angle)),y+(int)lround(12*cos(g->angle)),g->angle,u->female);
+        /* The manual's upward shot shows the golfer left of the ball,
+           facing toward it, not facing along the ball trajectory. */
+        original_golfer_pose(a,f,x+(int)lround(12*sin(g->angle)),y-(int)lround(12*cos(g->angle)),
+            g->angle+1.5707963267948966,u->female,g->mode==POWER);
     }
     if(!g->sunk)ball(a,f,x,y);
     if(g->mode==POWER){
         OriginalSprite s=a->sprites[18];
-        /* The lower gray ramp is the empty meter; copy the filled portion
-           of the colored ramp over it. Exact club motion is still unresolved. */
-        int mx=x-52,my=y+12;if(mx<0)mx=0;if(mx>ORIGINAL_W-105)mx=ORIGINAL_W-105;if(my>ORIGINAL_H-20)my=ORIGINAL_H-20;
+        /* Original ramp and separate club-shaped cursor, positioned at
+           the bottom center as shown in the illustrated manual. */
+        int mx=(ORIGINAL_W-105)/2,my=ORIGINAL_H-20;
         crop(&a->images[s.sheet],f,s.x,s.y+20,s.w,20,mx,my,s.w,20);
         unsigned w=(unsigned)fmax(0,fmin(105,105*g->power));if(w)crop(&a->images[s.sheet],f,s.x,s.y,w,20,mx,my,w,20);
+        original_sprite(a,19,f,mx+(int)fmin(w,104)-4,ORIGINAL_H-30);
     }
     char b[16];original_text(a,f,4,174,"PAR",0);snprintf(b,sizeof b,"%u",par);original_text(a,f,9,189,b,0);
     snprintf(b,sizeof b,"%u",g->strokes);original_text(a,f,9,212,b,1);
