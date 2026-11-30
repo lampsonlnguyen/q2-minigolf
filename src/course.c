@@ -148,11 +148,13 @@ double course_region_entry(const CourseHole *h,int material,double x,double y,do
             /* At a shared vertex, a mere touch is not a crossing. Check
                a point just beyond it rather than relying on edge order. */
             double len=hypot(dx,dy);
-            if(len<eps||course_surface(h,x+dx*t+dx/len*.001,y+dy*t+dy/len*.001)!=material)continue;
+            if(len<eps)continue;
+            double px=x+dx*t+dx/len*.001,py=y+dy*t+dy/len*.001;
+            if(surface_axis(h,px,py,0)!=material||surface_axis(h,py,px,1)!=material)continue;
         }
         t=fmax(0,fmin(1,t));if(t<best)best=t;
     }
-    if(found&&course_surface(h,x,y)==material)return 0;
+    if(found&&surface_axis(h,x,y,0)==material&&surface_axis(h,y,x,1)==material)return 0;
     return best;
 }
 int course_wall(const CourseEdge *e){
