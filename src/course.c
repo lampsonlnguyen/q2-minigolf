@@ -183,7 +183,8 @@ int course_transport_target(const CourseHole *h,unsigned slot,double x,double y,
     int kind=course_transport_kind(s);if(!kind)return 0;
     double a=s->x+(kind==2?x:0),b=s->y+(kind==2?y:0);
     if(a<0||a>256||b<0||b>256)return 0;
-    int material=course_surface(h,a,b);
+    int material=surface_axis(h,a,b,0);
+    if(material!=surface_axis(h,b,a,1))return 0;
     /* Never land directly in water, on a rim, in another trigger, or on
        an unclassified region. This also prevents instantaneous cycles. */
     if(material!=3&&material!=4&&!slope_code(material))return 0;
