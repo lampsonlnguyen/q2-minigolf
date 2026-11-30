@@ -77,13 +77,64 @@ int course_placements(CoursePlacements *out,const CourseArt *a,const uint8_t *d,
         if(b[0]!=b[3]||b[1]!=b[2]||b[4]!=b[5]||b[6]!=b[7]||b[0]>=b[1]||b[4]<=b[6]||v->animation>=a->animation_count)return -1;
     }out->count=count;return 0;
 }
-int course_scene(const CourseArt *a,const CoursePlacements *p,const CourseHole *h,unsigned step,uint16_t *frame){
-    if(!a||!p||!h||!frame||p->count>COURSE_PLACEMENT_LIMIT)return -1;
+static int same_placement(const CoursePlacement *a,const CoursePlacement *b){
+    return a->x==b->x&&a->y==b->y&&a->rotation==b->rotation&&a->animation==b->animation&&
+        a->flags==b->flags&&!memcmp(a->corners,b->corners,sizeof a->corners);
+}
+int course_world_scene(CoursePlacements *out,const CourseArt *a,const uint8_t *d,size_t dn,const uint8_t *ix,size_t in){
+    if(!out||!a)return -1;
+    /* At most 256 distinct objects. Bitset edges preserve source ordering
+       without imposing a guessed spatial sort. Stack usage is bounded. */
+    CoursePlacements nodes={0},local;
+    uint32_t edges[COURSE_SCENE_LIMIT][COURSE_SCENE_LIMIT/32]={0};
+    unsigned short indegree[COURSE_SCENE_LIMIT]={0};
+    for(unsigned hole=0;hole<COURSE_HOLES;hole++){
+        if(course_placements(&local,a,d,dn,ix,in,hole))return -1;
+        unsigned char seen[COURSE_SCENE_LIMIT]={0};unsigned prev=COURSE_SCENE_LIMIT;
+        for(unsigned j=0;j<local.count;j++){
+            unsigned i=0;while(i<nodes.count&&!same_placement(&nodes.items[i],&local.items[j]))i++;
+            if(i==nodes.count){if(i>=COURSE_SCENE_LIMIT)return -1;nodes.items[nodes.count++]=local.items[j];}
+            if(seen[i])continue;
+            seen[i]=1;
+            if(prev<COURSE_SCENE_LIMIT){
+                uint32_t mask=UINT32_C(1)<<(i%32);
+                if(!(edges[prev][i/32]&mask)){edges[prev][i/32]|=mask;indegree[i]++;}
+            }
+            prev=i;
+        }
+    }
+    out->count=0;
+    for(unsigned j=0;j<nodes.count;j++){
+        /* First appearance breaks ties where the IPG supplies no order. */
+        unsigned i=0;while(i<nodes.count&&indegree[i])i++;
+        if(i==nodes.count){out->count=0;return -1;}
+        out->items[out->count++]=nodes.items[i];indegree[i]=USHRT_MAX;
+        for(unsigned k=0;k<nodes.count;k++)if(edges[i][k/32]&(UINT32_C(1)<<(k%32)))indegree[k]--;
+    }
+    return 0;
+}
+unsigned course_timed_step(const CourseAnimation *a,uint32_t tick){
+    if(!a||a->count<2||a->count>COURSE_ANIM_FRAMES||a->metadata[0]!=2||a->metadata[1]<=0)return 0;
+    return (tick/(uint32_t)a->metadata[1])%a->count;
+}
+int course_scene_changed(const CourseArt *a,const CoursePlacements *p,uint32_t old_tick,uint32_t tick){
+    if(!a||!p||p->count>COURSE_SCENE_LIMIT)return 1;
+    for(unsigned j=0;j<p->count;j++){
+        unsigned id=p->items[j].animation;
+        if(id>=a->animation_count)return 1;
+        const CourseAnimation *anim=&a->animations[id];
+        if(anim->frames[course_timed_step(anim,old_tick)]!=anim->frames[course_timed_step(anim,tick)])return 1;
+    }
+    return 0;
+}
+static int draw_scene(const CourseArt *a,const CoursePlacements *p,const CourseHole *h,uint32_t step,int timed,uint16_t *frame){
+    if(!a||!p||!h||!frame||p->count>COURSE_SCENE_LIMIT)return -1;
     const double rad=0.017453292519943295, hc=cos(h->rotation*rad),hs=sin(h->rotation*rad);
     for(unsigned j=0;j<p->count;j++){
         const CoursePlacement *v=&p->items[j];if(v->animation>=a->animation_count)return -1;
         const CourseAnimation *anim=&a->animations[v->animation];if(!anim->count)return -1;
-        unsigned id;if(course_animation_frame(a,v->animation,step%anim->count,&id)||id>=a->sprite_count)return -1;
+        unsigned index=timed?course_timed_step(anim,step):step%anim->count;
+        unsigned id;if(course_animation_frame(a,v->animation,index,&id)||id>=a->sprite_count)return -1;
         OriginalSprite r=a->sprites[id];if(!r.w||!r.h)continue;OriginalImage im=a->sheets[r.sheet];
         /* Convert original world center to the original_background viewport. */
         double wx=v->x/65536.0-h->world_x,wy=v->y/65536.0-h->world_y;
@@ -103,4 +154,11 @@ int course_scene(const CourseArt *a,const CoursePlacements *p,const CourseHole *
         }
     }
     return 0;
+}
+
+int course_scene(const CourseArt *a,const CoursePlacements *p,const CourseHole *h,unsigned step,uint16_t *frame){
+    return draw_scene(a,p,h,step,0,frame);
+}
+int course_scene_timed(const CourseArt *a,const CoursePlacements *p,const CourseHole *h,uint32_t tick,uint16_t *frame){
+    return draw_scene(a,p,h,tick,1,frame);
 }

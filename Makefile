@@ -5,7 +5,7 @@ resource: src/resource.c
 	$(CC) $(CFLAGS) $< -o $@
 test-game: src/game.c src/course.c tests/test_game.c
 	$(CC) $(CFLAGS) -Isrc $^ -lm -o $@
-test: all test-q2 q2-host test-camera test-menu test-audio test-session
+test: all test-q2 q2-host test-camera test-menu test-audio test-session test-animation
 	./test-game
 	./test-course
 	./test-q2
@@ -13,8 +13,9 @@ test: all test-q2 q2-host test-camera test-menu test-audio test-session
 	./test-menu
 	./test-audio
 	./test-session
+	./test-animation
 clean:
-	rm -f resource test-game course-dump test-course preview desktop-preview q2-host test-q2 q2-mini-golf original-preview obstacle-preview test-camera test-menu test-audio test-session
+	rm -f resource test-game course-dump test-course preview desktop-preview q2-host test-q2 q2-mini-golf original-preview obstacle-preview test-camera test-menu test-audio test-session test-animation
 	rm -rf dist build
 .PHONY: all test clean
 
@@ -82,7 +83,11 @@ test-original: test original-preview obstacle-preview
 	./q2-host --self-test --assets "$(ASSETS)"
 	./test-game "$(ASSETS)"
 	./test-camera "$(ASSETS)"
+	./test-animation "$(ASSETS)"
 	./test-menu "$(ASSETS)"
 	./test-audio "$(ASSETS)"
 	./original-preview "$(ASSETS)"
 	./obstacle-preview "$(ASSETS)"
+
+test-animation: src/obstacles.c src/camera.c src/original.c src/course.c src/game.c src/q2_ui.c tests/test_animation.c
+	$(CC) $(CFLAGS) -Isrc $^ -lm -o $@

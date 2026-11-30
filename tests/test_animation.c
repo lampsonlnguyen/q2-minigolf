@@ -1,0 +1,74 @@
+#include "camera.h"
+#include <assert.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+static void clock_test(void){
+    CourseAnimation a={.metadata={2,4,0,-1},.count=4,.frames={0,1,2,1}};
+    assert(course_timed_step(&a,0)==0);
+    assert(course_timed_step(&a,3)==0);
+    assert(course_timed_step(&a,4)==1);
+    assert(course_timed_step(&a,8)==2);
+    assert(course_timed_step(&a,12)==3);
+    assert(course_timed_step(&a,16)==0);
+    assert(course_timed_step(&a,UINT32_MAX)==3);
+    a.metadata[0]=1;assert(course_timed_step(&a,12)==0);
+    a.metadata[0]=0;assert(course_timed_step(&a,12)==0);
+    a.metadata[0]=2;a.metadata[1]=0;assert(course_timed_step(&a,12)==0);
+    a.count=0;assert(course_timed_step(&a,12)==0);
+    CourseArt art={0};CoursePlacements p={0};p.count=1;art.animation_count=1;
+    art.animations[0]=(CourseAnimation){.metadata={2,3,0,-1},.count=4,.frames={1,1,2,1}};
+    assert(!course_scene_changed(&art,&p,0,3));
+    assert(course_scene_changed(&art,&p,0,6));
+    assert(!course_scene_changed(&art,&p,0,12));
+    p.items[0].animation=1;assert(course_scene_changed(&art,&p,0,3));
+}
+static uint8_t *load(const char *root,unsigned c,const char *suffix,size_t *n){
+    char path[1024];int k=snprintf(path,sizeof path,"%s/c%02u%s",root,c,suffix);
+    assert(k>0&&(size_t)k<sizeof path);FILE *f=fopen(path,"rb");assert(f);
+    assert(!fseek(f,0,SEEK_END));long bytes=ftell(f);assert(bytes>0);rewind(f);
+    uint8_t *d=malloc((size_t)bytes);assert(d&&fread(d,1,(size_t)bytes,f)==(size_t)bytes);fclose(f);*n=(size_t)bytes;return d;
+}
+static int equal(const CoursePlacement *a,const CoursePlacement *b){
+    return a->x==b->x&&a->y==b->y&&a->rotation==b->rotation&&a->animation==b->animation&&a->flags==b->flags&&!memcmp(a->corners,b->corners,sizeof a->corners);
+}
+static void original(const char *root){
+    static CourseArt a;static CourseHole h;
+    static CoursePlacements world,local;
+    static uint16_t base[ORIGINAL_W*ORIGINAL_H],f[ORIGINAL_W*ORIGINAL_H],last[ORIGINAL_W*ORIGINAL_H],land[QW*QH];
+    static const unsigned counts[]={166,127,113};
+    unsigned objects=0,placements=0,changes=0,renders=0,camera_renders=0;
+    for(unsigned c=0;c<3;c++){
+        size_t n[4];uint8_t *d[4];const char *suffix[]={"","0","sheets","sheets0"};
+        for(unsigned i=0;i<4;i++)d[i]=load(root,c,suffix[i],&n[i]);
+        assert(!course_art(&a,d[0],n[0],d[1],n[1],d[2],n[2],d[3],n[3]));
+        assert(!course_world_scene(&world,&a,d[0],n[0],d[1],n[1]));assert(world.count==counts[c]);objects+=world.count;
+        for(unsigned i=0;i<world.count;i++)for(unsigned j=0;j<i;j++)assert(!equal(&world.items[i],&world.items[j]));
+        for(unsigned k=0;k<18;k++){
+            assert(!course_hole(d[0],n[0],d[1],n[1],k,&h));
+            assert(!course_placements(&local,&a,d[0],n[0],d[1],n[1],k));placements+=local.count;
+            /* Every original view appears in the world order, ignoring exact duplicates. */
+            unsigned next=0;unsigned char seen[COURSE_SCENE_LIMIT]={0};
+            for(unsigned j=0;j<local.count;j++){
+                unsigned i=0;while(i<world.count&&!equal(&world.items[i],&local.items[j]))i++;
+                assert(i<world.count);if(seen[i])continue;seen[i]=1;assert(i>=next);next=i+1;
+            }
+            assert(!original_background(&h,d[0],n[0],d[1],n[1],base));
+            for(uint32_t tick=0;tick<=60;tick+=3){
+                memcpy(f,base,sizeof f);assert(!course_scene_timed(&a,&local,&h,tick,f));
+                if(!tick){memcpy(last,base,sizeof last);assert(!course_scene(&a,&local,&h,0,last));assert(!memcmp(f,last,sizeof f));}
+                else {int changed=memcmp(f,last,sizeof f)!=0;changes+=(unsigned)changed;if(!course_scene_changed(&a,&local,tick-3,tick))assert(!changed);}
+                memcpy(last,f,sizeof last);renders++;
+            }
+            CameraPath path;assert(!camera_path(&path,d[0],n[0],d[1],n[1],k));
+            if(path.count>1)for(unsigned step=0;step<=60;step+=10){
+                assert(!camera_frame_timed(&path,step,d[0],n[0],d[1],n[1],&a,&world,step*2,land));camera_renders++;
+            }
+        }
+        for(unsigned i=0;i<4;i++)free(d[i]);
+    }
+    assert(objects==406&&placements==1935&&renders==1134&&camera_renders==357&&changes>0);
+    printf("%u distinct objects; %u ordered placements; %u animated frames (%u visibly changed); %u full-world camera frames\n",objects,placements,renders,changes,camera_renders);
+}
+int main(int argc,char **argv){clock_test();if(argc>1)original(argv[1]);puts("Animation clock and scene checks passed");return 0;}

@@ -25,7 +25,7 @@ static volatile sig_atomic_t stop;
 static void halt(int sig){(void)sig;stop=1;}
 static CourseHole hole;
 static Golf golf;
-static uint16_t bg[ORIGINAL_W*ORIGINAL_H],land[QW*QH];
+static uint16_t bg[ORIGINAL_W*ORIGINAL_H],scene_bg[ORIGINAL_W*ORIGINAL_H],land[QW*QH];
 static OriginalArt art;
 static uint8_t *art_data[4];
 static unsigned par;
@@ -33,7 +33,11 @@ static Menu menu;
 static MenuText menu_strings;
 static uint8_t *text_data;
 static CourseArt course_assets;
-static CoursePlacements placements,next_placements;
+static CoursePlacements placements,world_scene;
+static unsigned scene_course=3;
+static double scene_clock;
+static uint32_t scene_tick;
+static int scene_valid;
 static CameraPath camera;
 static uint8_t *course_data[4];
 static size_t course_sizes[4];
@@ -55,6 +59,8 @@ static int setup_art(const char *assets){
 static int setup(const char *assets,const Q2UI *u){
     char path[1024];size_t n[5]={0};uint8_t *d[5]={0};int rc=-1;
     release_course();
+    scene_valid=0;
+    if(scene_course!=u->course){scene_clock=0;scene_course=u->course;}
     const char *suffix[]={"","0","sheets","sheets0",".en"};
     for(unsigned i=0;i<5;i++){
         int k=snprintf(path,sizeof path,"%s/c%02u%s",assets,u->course,suffix[i]);
@@ -65,8 +71,7 @@ static int setup(const char *assets,const Q2UI *u){
        course_art(&course_assets,d[0],n[0],d[1],n[1],d[2],n[2],d[3],n[3])||
        course_placements(&placements,&course_assets,d[0],n[0],d[1],n[1],u->hole)||
        camera_path(&camera,d[0],n[0],d[1],n[1],u->hole)||
-       (camera.count>1&&course_placements(&next_placements,&course_assets,d[0],n[0],d[1],n[1],u->hole+1))||
-       course_scene(&course_assets,&placements,&hole,0,bg))goto done;
+       course_world_scene(&world_scene,&course_assets,d[0],n[0],d[1],n[1]))goto done;
     par=original_par(d[4],n[4],u->hole);if(par)rc=0;
  done:
     if(!rc){for(unsigned i=0;i<4;i++){course_data[i]=d[i];course_sizes[i]=n[i];d[i]=NULL;}}
@@ -74,6 +79,18 @@ static int setup(const char *assets,const Q2UI *u){
     for(unsigned i=0;i<5;i++)free(d[i]);
     if(rc)fprintf(stderr,"Mini Golf: missing or invalid course data under %s\n",assets);
     return rc;
+}
+static uint32_t current_tick(void){
+    return (uint32_t)fmod(scene_clock*COURSE_ANIMATION_HZ,4294967296.0);
+}
+static int draw_game(const Q2UI *u,uint32_t tick){
+    if(!scene_valid||course_scene_changed(&course_assets,&placements,scene_tick,tick)){
+        memcpy(scene_bg,bg,sizeof scene_bg);
+        if(course_scene_timed(&course_assets,&placements,&hole,tick,scene_bg))return -1;
+        scene_tick=tick;scene_valid=1;
+    }
+    original_frame(&art,u,&golf,par,scene_bg,land);
+    return 0;
 }
 static int setup_session(const char *assets,const Q2UI *u){
     if(setup(assets,u))return -1;
@@ -95,15 +112,15 @@ static int self_check(const char *assets){
             load_time+=now()-t;holes++;
             t=now();
             for(unsigned pose=0;pose<4;pose++){
-                original_frame(&art,&u,&golf,par,bg,land);frames++;
+                if(draw_game(&u,pose*9))return 1;
+                frames++;
                 golf_select(&golf);
             }
             frame_time+=now()-t;
             if(camera.count>1){
                 t=now();
                 for(unsigned step=0;step<=CAMERA_STEPS;step+=30){
-                    const CoursePlacements *scene=step<CAMERA_STEPS/2?&placements:&next_placements;
-                    if(camera_frame(&camera,step,course_data[0],course_sizes[0],course_data[1],course_sizes[1],&course_assets,scene,land))return 1;
+                    if(camera_frame_timed(&camera,step,course_data[0],course_sizes[0],course_data[1],course_sizes[1],&course_assets,&world_scene,step*2,land))return 1;
                     paths++;
                 }
                 camera_time+=now()-t;
@@ -154,17 +171,18 @@ int main(int argc,char **argv){
         unsigned track=menu.round_active?3+u.course:(menu.page==M_COURSE?menu.choice:menu.course);
         audio_control(track,menu.profile.music,menu.profile.fx);
         audio_play(golf.audio_events);golf.audio_events=0;
-        int active=transition||(menu.page==M_PLAY&&(golf.mode==ROLL||golf.mode==POWER));
-        if(dirty||active){
+        int active=transition||menu.page==M_PLAY;
+        int moving=transition||(menu.page==M_PLAY&&(golf.mode==ROLL||golf.mode==POWER));
+        uint32_t tick=current_tick();
+        if(dirty||moving||(active&&course_scene_changed(&course_assets,&placements,scene_tick,tick))){
             if(transition){unsigned step=(unsigned)fmin(CAMERA_STEPS,transition_time*30);
-                const CoursePlacements *scene=step<CAMERA_STEPS/2?&placements:&next_placements;
-                if(camera_frame(&camera,step,course_data[0],course_sizes[0],course_data[1],course_sizes[1],&course_assets,scene,land)){rc=1;break;}
+                if(camera_frame_timed(&camera,step,course_data[0],course_sizes[0],course_data[1],course_sizes[1],&course_assets,&world_scene,tick,land)){rc=1;break;}
             }else if(menu.page!=M_PLAY)menu_draw(&menu,&menu_strings,&art,land);
-            else original_frame(&art,&u,&golf,par,bg,land);
+            else if(draw_game(&u,tick)){rc=1;break;}
             if(can_pan){unsigned back=visible?0:QW;q2_blit(land,mem+(size_t)back*f.line_length/4,f.line_length/4);v.yoffset=back;if(ioctl(fb,FBIOPAN_DISPLAY,&v)==0)visible=back;else can_pan=0;}if(!can_pan)q2_blit(land,mem+(size_t)visible*f.line_length/4,f.line_length/4);dirty=0;}
-        struct pollfd p={.fd=input,.events=POLLIN};int ready=poll(&p,1,active?16:250);double t=now();if(active){double dt=t-last;if(dt>0.1)dt=0.1;if(transition){transition_time+=dt;if(transition_time>=(CAMERA_STEPS+1)/30.0){transition=0;if(setup_session(assets,&u)){rc=1;break;}}}
+        struct pollfd p={.fd=input,.events=POLLIN};int ready=poll(&p,1,moving?16:active?33:250);double t=now();if(active){double dt=t-last;if(dt>0.1)dt=0.1;if(dt<0)dt=0;scene_clock+=dt;if(transition){transition_time+=dt;if(transition_time>=(CAMERA_STEPS+1)/30.0){transition=0;if(setup_session(assets,&u)){rc=1;break;}}}
             else golf_tick(&golf,dt);
-            dirty=1;}last=t;
+            if(moving)dirty=1;}last=t;
         if(ready<0){if(errno==EINTR)continue;rc=1;break;}if(p.revents&(POLLERR|POLLHUP|POLLNVAL)){rc=1;break;}
         if(p.revents&POLLIN){for(int i=0;i<64;i++){char msg[64];ssize_t n=recv(input,msg,sizeof msg-1,MSG_TRUNC);if(n<0){if(errno==EAGAIN||errno==EWOULDBLOCK)break;if(errno==EINTR)continue;rc=1;stop=1;break;}if(n<=0||n>=(ssize_t)sizeof msg)continue;msg[n]=0;if(!strncmp(msg,"v ",2)){audio_volume(msg);continue;}if(transition){if(!strcmp(msg,"k u 218")||!strcmp(msg,"k u 170")){transition=0;if(setup_session(assets,&u)){rc=1;stop=1;break;}dirty=1;}continue;}
                 unsigned old_course=u.course,old_hole=u.hole;int finished=menu.page==M_PLAY&&golf.mode==FINISHED;

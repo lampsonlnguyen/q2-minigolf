@@ -17,7 +17,7 @@ jobs:
       - name: Export local-IPG host validation tools
         run: |
           git rev-parse HEAD > validation-commit.txt
-          tar -czf host-validation.tar.gz validation-commit.txt q2-host test-game test-course test-q2 test-camera test-menu test-audio test-session original-preview obstacle-preview tools/import_ipg.py tools/prepare_audio.py
+          tar -czf host-validation.tar.gz validation-commit.txt q2-host test-game test-course test-q2 test-camera test-menu test-audio test-session test-animation original-preview obstacle-preview tools/import_ipg.py tools/prepare_audio.py
       - uses: actions/upload-artifact@v6
         with:
           name: host-validation

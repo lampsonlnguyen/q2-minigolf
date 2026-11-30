@@ -157,3 +157,7 @@ Courses now unlock sequentially by completing all 18 holes at par or better in S
 ## Phase 12 — integrated validation and Q2 packaging
 
 Host: `make test`. Original assets (local only): import and prepare audio, then `make test-original ASSETS=assets`. Target: `sh tools/sysroot.sh && make package` (Clang/LLD, pinned Q2 1.9.5 runtime, MIPS32r2 NaN2008). See [Phase 12 checklist](docs/phase12.md). CI publishes a card archive only after host and target checks pass; tag builds publish prereleases, not production releases.
+
+## Phase 13A — original scene animations
+
+See [Phase 13A notes](docs/phase13.md). Original placed sprite sequences now animate using an inferred clock; camera transitions use the reconstructed full-course object order. Original physics and trigger semantics remain unresolved.

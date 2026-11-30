@@ -23,13 +23,17 @@ int camera_path(CameraPath *out,const uint8_t *d,size_t dn,const uint8_t *ix,siz
     }
     *out=path;return 0;
 }
-int camera_frame(const CameraPath *path,unsigned step,const uint8_t *d,size_t dn,const uint8_t *ix,size_t in,const CourseArt *art,const CoursePlacements *objects,uint16_t *land){
+int camera_frame_timed(const CameraPath *path,unsigned step,const uint8_t *d,size_t dn,const uint8_t *ix,size_t in,const CourseArt *art,const CoursePlacements *objects,uint32_t tick,uint16_t *land){
     if(!path||step>=path->count||!land||!d||!ix)return -1;
     CameraPose p=path->poses[step];
     /* Keep geometry out of the transition. Camera and object transforms use only these fields. */
     static CourseHole view;view.world_x=p.x/65536.0;view.world_y=p.y/65536.0;view.rotation=p.rotation;view.has_playfield=1;
     uint16_t frame[ORIGINAL_W*ORIGINAL_H];
     if(original_background(&view,d,dn,ix,in,frame))return -1;
-    if(art&&objects&&course_scene(art,objects,&view,0,frame))return -1;
+    if(art&&objects&&course_scene_timed(art,objects,&view,tick,frame))return -1;
     original_fit(frame,land);return 0;
+}
+
+int camera_frame(const CameraPath *path,unsigned step,const uint8_t *d,size_t dn,const uint8_t *ix,size_t in,const CourseArt *art,const CoursePlacements *objects,uint16_t *land){
+    return camera_frame_timed(path,step,d,dn,ix,in,art,objects,0,land);
 }

@@ -16,9 +16,19 @@ typedef struct { int16_t x,y; uint16_t kind, flags; } CourseObject;
 typedef struct { int16_t x,y; uint32_t unknown[3]; } CourseObjectSlot;
 typedef struct { unsigned count; CourseObject objects[COURSE_OBJECT_LIMIT]; CourseObjectSlot slots[16]; uint32_t trailer[2]; } CourseObjects;
 #define COURSE_PLACEMENT_LIMIT 64u
+#define COURSE_SCENE_LIMIT 256u
+/* Provisional 60 Hz presentation clock; the original clock unit is unknown. */
+#define COURSE_ANIMATION_HZ 60u
 typedef struct { int32_t corners[8], x, y; int16_t rotation; uint16_t animation; uint32_t flags; } CoursePlacement;
-typedef struct { unsigned count; CoursePlacement items[COURSE_PLACEMENT_LIMIT]; } CoursePlacements;
+typedef struct { unsigned count; CoursePlacement items[COURSE_SCENE_LIMIT]; } CoursePlacements;
 int course_placements(CoursePlacements *out,const CourseArt *a,const uint8_t *d,size_t dn,const uint8_t *ix,size_t in,unsigned hole);
+/* Build a deduplicated world scene preserving all observed per-hole order constraints. */
+int course_world_scene(CoursePlacements *out,const CourseArt *a,const uint8_t *d,size_t dn,const uint8_t *ix,size_t in);
+/* Select original frame using the recorded hold field and a provisional clock.
+ * Static and unverified one-shot types remain on the first frame. */
+unsigned course_timed_step(const CourseAnimation *a,uint32_t tick);
+int course_scene_changed(const CourseArt *a,const CoursePlacements *p,uint32_t old_tick,uint32_t tick);
+int course_scene_timed(const CourseArt *a,const CoursePlacements *p,const CourseHole *h,uint32_t tick,uint16_t *frame);
 /* Explicit sequence step, modulo each sequence length, for inspection only. */
 int course_scene(const CourseArt *a,const CoursePlacements *p,const CourseHole *h,unsigned step,uint16_t *frame);
 /* Caller retains the data and sheet blobs for the lifetime of CourseArt. */
