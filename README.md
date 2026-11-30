@@ -161,3 +161,7 @@ Host: `make test`. Original assets (local only): import and prepare audio, then 
 ## Phase 13A — original scene animations
 
 See [Phase 13A notes](docs/phase13.md). Original placed sprite sequences now animate using an inferred clock; camera transitions use the reconstructed full-course object order. Original physics and trigger semantics remain unresolved.
+
+## Phase 13B — terrain and slope reconstruction
+
+See [Phase 13B notes](docs/phase13b.md). The original terrain encodes 24 directional slope values across 50 holes; the engine uses inferred direction and provisional acceleration. Original friction and trigger semantics remain unresolved.

@@ -57,13 +57,75 @@ void course_world(const CourseHole *h,double x,double y,double *wx,double *wy){
     double a=h->rotation*0.017453292519943295,c=cos(a),s=sin(a);x-=128;y-=128;
     *wx=640+h->world_x+c*x-s*y;*wy=600-h->world_y-s*x-c*y;
 }
+int course_physics_words(const CourseHole *h,uint32_t out[5]){
+    if(!h||!out||!h->has_playfield)return -1;
+    for(unsigned i=0;i<5;i++)out[i]=u32(h->header+4+4*i);
+    return 0;
+}
+static int slope_code(int material){
+    if(material<128||material>255)return 0;
+    int grade=material&15;
+    return grade==0||grade==8||grade==15;
+}
+int course_slope(int material,double *ax,double *ay){
+    if(!ax||!ay)return 0;
+    *ax=*ay=0;
+    if(!slope_code(material))return 0;
+    /* Directions are supported by the pyramid and radial terrain geometry.
+       Low nibble is an inferred grade class; the acceleration scale is not
+       recovered original physics. Keep all three observed classes nonzero. */
+    static const double vx[]={1,.7071067811865475,0,-.7071067811865475,-1,-.7071067811865475,0,.7071067811865475};
+    static const double vy[]={0,-.7071067811865475,-1,-.7071067811865475,0,.7071067811865475,1,.7071067811865475};
+    unsigned dir=((unsigned)material>>4)&7;
+    double acceleration=12.0+4.0*(material&15);
+    *ax=vx[dir]*acceleration;*ay=vy[dir]*acceleration;
+    return 1;
+}
+/* A directed edge's low byte is on its mathematical left. Half-open ray
+ * crossings avoid double-counting vertices. At coincident nearest crossings
+ * disagreeing labels are ambiguous; do not choose based on record order. */
+static int surface_axis(const CourseHole *h,double x,double y,int vertical){
+    const double eps=1e-6;
+    double left=-INFINITY,right=INFINITY;int lm=1,rm=1;
+    for(size_t i=0;i<h->edge_count[0];i++){
+        CourseEdge e=h->edges[0][i];
+        if(e.a>=h->vertex_count||e.b>=h->vertex_count)return -1;
+        CoursePoint a=h->vertices[e.a],b=h->vertices[e.b];
+        double u=vertical?a.y:a.x,v=vertical?b.y:b.x;
+        double av=vertical?a.x:a.y,bv=vertical?b.x:b.y;
+        if((av>y)==(bv>y))continue;
+        double at=u+(y-av)*(v-u)/(bv-av);
+        int lo=e.material&255,hi=e.material>>8;
+        /* Swapping axes reflects orientation. */
+        int before=((bv>av)!=vertical)?lo:hi,after=((bv>av)!=vertical)?hi:lo;
+        if(fabs(at-x)<=eps)return -1;
+        if(at<x){
+            if(at>left+eps){left=at;lm=after;}
+            else if(fabs(at-left)<=eps&&lm!=after)lm=-1;
+        }else{
+            if(at<right-eps){right=at;rm=before;}
+            else if(fabs(at-right)<=eps&&rm!=before)rm=-1;
+        }
+    }
+    return lm==rm?lm:-1;
+}
+int course_surface(const CourseHole *h,double x,double y){
+    if(!h||!isfinite(x)||!isfinite(y)||h->edge_count[0]>MAX_EDGES||h->vertex_count>MAX_VERTICES)return -1;
+    int a=surface_axis(h,x,y,0),b=surface_axis(h,y,x,1);
+    if(a>=0&&b>=0)return a==b?a:-1;
+    /* Only use a single-axis fallback for positive interior evidence;
+       exterior resets require agreement from both axes. */
+    if(a>1&&b<0)return a;
+    if(b>1&&a<0)return b;
+    return -1;
+}
 int course_wall(const CourseEdge *e){
     /* Provisional material interpretation: 1 outside, 2 rim, 3 green,
        4 tee. Visual alignment shows 2/3 edges at the inner rim on hole 1.
        Keep 3/4 tee-to-green transitions open. */
     unsigned a=e->material&255,b=e->material>>8;
     return (a==1&&(b==2||b==4))||(b==1&&(a==2||a==4))||
-           (a==2&&(b==3||b==4))||(b==2&&(a==3||a==4));
+           (a==2&&(b==3||b==4||slope_code((int)b)))||(b==2&&(a==3||a==4||slope_code((int)a)));
 }
 int course_pixel(const uint8_t *data,size_t dn,const uint8_t *index,size_t in,unsigned x,unsigned y,uint16_t *out){
     if(!out||x>=COURSE_W||y>=COURSE_H)return -1;

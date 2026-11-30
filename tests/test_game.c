@@ -31,6 +31,40 @@ static void collision_and_hazards(void){
     for(unsigned i=0;i<4;i++)golf_tick(&a,.1);
     golf_tick(&b,.1);assert(fabs(a.x-b.x)<1e-8&&fabs(a.vx-b.vx)<1e-8);
 }
+static void slope_physics(void){
+    static CourseHole h;h.has_playfield=1;h.tee_x=20;h.tee_y=20;h.cup=(CoursePoint){200,200};
+    h.vertex_count=4;h.vertices[0]=(CoursePoint){5,5};h.vertices[1]=(CoursePoint){45,5};h.vertices[2]=(CoursePoint){45,45};h.vertices[3]=(CoursePoint){5,45};h.edge_count[0]=4;
+    static const double xs[]={1,1,0,-1,-1,-1,0,1},ys[]={0,-1,-1,-1,0,1,1,1};
+    for(unsigned dir=0;dir<8;dir++){
+        for(unsigned grade=0;grade<3;grade++){
+            unsigned code=128+16*dir+(grade==0?0:grade==1?8:15);
+            for(unsigned i=0;i<4;i++)h.edges[0][i]=(CourseEdge){i,(i+1)%4,0,0x100|code,0x800};
+            assert(course_surface(&h,20,20)==(int)code);
+            assert(course_surface(&h,0,0)==1);
+            double ax,ay;assert(course_slope((int)code,&ax,&ay));
+            assert(ax*xs[dir]>=0&&ay*ys[dir]>=0);
+            assert(fabs(hypot(ax,ay)-(12+4*(code&15)))<1e-8);
+            Golf g;assert(!golf_init_hole(&g,&h));g.mode=ROLL;g.strokes=1;golf_tick(&g,.1);
+            assert(g.mode==ROLL&&g.vx*xs[dir]+g.vy*ys[dir]>0);
+            assert((g.x-20)*xs[dir]+(g.y-20)*ys[dir]>0);
+            assert(course_wall(&(CourseEdge){.material=(uint16_t)(0x200|code)}));
+            assert(!course_wall(&(CourseEdge){.material=(uint16_t)(0x300|code)}));
+        }
+    }
+    double ax,ay;assert(!course_slope(0x81,&ax,&ay)&&ax==0&&ay==0);
+    assert(!course_slope(0x30,&ax,&ay));
+    assert(!course_slope(6,&ax,&ay));
+    for(unsigned i=0;i<4;i++)h.edges[0][i].material=0x18f;
+    Golf g;golf_init_hole(&g,&h);g.mode=ROLL;g.vx=-2;g.strokes=1;
+    golf_tick(&g,.1);assert(g.mode==ROLL&&g.vx>0);
+    Golf b;golf_init_hole(&g,&h);g.mode=ROLL;g.strokes=1;b=g;b.fast=1;
+    for(unsigned i=0;i<4;i++)golf_tick(&g,.1);
+    golf_tick(&b,.1);assert(fabs(g.x-b.x)<1e-8&&fabs(g.vx-b.vx)<1e-8);
+    /* Exact coincident boundaries with disagreeing labels must not depend on
+       the record order; a conflicting horizontal/vertical result abstains. */
+    assert(course_surface(NULL,20,20)==-1);
+    assert(course_surface(&h,NAN,20)==-1);
+}
 static unsigned char *read_blob(const char *root,const char *name,size_t *n){
     char path[1024];int len=snprintf(path,sizeof path,"%s/%s",root,name);assert(len>0&&(size_t)len<sizeof path);
     FILE *f=fopen(path,"rb");assert(f);assert(!fseek(f,0,SEEK_END));long size=ftell(f);assert(size>0);rewind(f);
@@ -39,12 +73,27 @@ static unsigned char *read_blob(const char *root,const char *name,size_t *n){
 /* Original resources are supplied locally, never committed. This is a
  * termination/stability smoke test, not a hole-in-one or parity test. */
 static void original_shots(const char *root){
-    static CourseHole h;unsigned shots=0;
+    static CourseHole h;unsigned shots=0,slope_holes=0;uint32_t codes=0;
     for(unsigned c=0;c<3;c++){
         char name[16];size_t dn,in;snprintf(name,sizeof name,"c%02u",c);unsigned char *d=read_blob(root,name,&dn);
         snprintf(name,sizeof name,"c%02u0",c);unsigned char *ix=read_blob(root,name,&in);
         for(unsigned k=0;k<18;k++){
             assert(!course_hole(d,dn,ix,in,k,&h));
+            uint32_t raw[5];assert(!course_physics_words(&h,raw));
+            assert(raw[0]==(c?720896u:786432u)&&raw[1]==63897&&raw[2]==(c?58982u:52428u)&&raw[3]==6553&&raw[4]==19660);
+            unsigned slope=0;
+            for(size_t i=0;i<h.edge_count[0];i++)for(unsigned j=0;j<2;j++){
+                unsigned m=(h.edges[0][i].material>>(8*j))&255;
+                if(m>=128){double ax,ay;assert(course_slope((int)m,&ax,&ay));unsigned grade=(m&15)==0?0:(m&15)==8?1:2;codes|=UINT32_C(1)<<(3*((m>>4)&7)+grade);slope=1;}
+            }
+            slope_holes+=slope;
+            /* Exact interior samples from the original Egyptian pyramid. */
+            if(c==1&&k==0){
+                assert(course_surface(&h,165,120)==0x8f);
+                assert(course_surface(&h,131,85)==0xaf);
+                assert(course_surface(&h,97,120)==0xcf);
+                assert(course_surface(&h,131,153)==0xef);
+            }
             for(unsigned a=0;a<8;a++){
                 Golf g;assert(!golf_init_hole(&g,&h));golf_select(&g);golf_wheel(&g,(int)a*15);golf_select(&g);g.power=a%2?.95:.45;golf_select(&g);golf_select(&g);
                 for(unsigned step=0;step<60&&g.mode==ROLL;step++){
@@ -55,6 +104,7 @@ static void original_shots(const char *root){
         }
         free(d);free(ix);
     }
-    printf("%u original-hole shot traces terminated across 54 holes\n",shots);
+    assert(slope_holes==50&&codes==0xffffffu);
+    printf("%u original-hole shot traces terminated across 54 holes; 24 slope codes in %u holes\n",shots,slope_holes);
 }
-int main(int argc,char **argv){physics();collision_and_hazards();if(argc>1)original_shots(argv[1]);Golf g;golf_init(&g,0,0);golf_select(&g);assert(g.mode==AIM);golf_wheel(&g,2);assert(g.angle>0);golf_select(&g);for(int i=0;i<5;i++)golf_tick(&g,.1);assert(g.power>.49&&g.power<.51);golf_menu(&g);assert(g.mode==AIM);golf_select(&g);golf_tick(&g,.1);golf_select(&g);assert(g.mode==ROLL&&g.strokes==1);golf_menu(&g);assert(g.mode==PAUSED);golf_select(&g);for(int i=0;i<100;i++)golf_tick(&g,.1);assert(g.mode==AIM);return 0;}
+int main(int argc,char **argv){physics();collision_and_hazards();slope_physics();if(argc>1)original_shots(argv[1]);Golf g;golf_init(&g,0,0);golf_select(&g);assert(g.mode==AIM);golf_wheel(&g,2);assert(g.angle>0);golf_select(&g);for(int i=0;i<5;i++)golf_tick(&g,.1);assert(g.power>.49&&g.power<.51);golf_menu(&g);assert(g.mode==AIM);golf_select(&g);golf_tick(&g,.1);golf_select(&g);assert(g.mode==ROLL&&g.strokes==1);golf_menu(&g);assert(g.mode==PAUSED);golf_select(&g);for(int i=0;i<100;i++)golf_tick(&g,.1);assert(g.mode==AIM);return 0;}

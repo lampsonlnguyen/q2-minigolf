@@ -15,26 +15,6 @@ void golf_wheel(Golf *g,int steps){if(g->mode==AIM)g->angle=remainder(g->angle+s
 void golf_select(Golf *g){switch(g->mode){case PLACE:g->mode=AIM;break;case AIM:g->mode=POWER;g->phase=g->power=0;break;case POWER:g->audio_events|=GOLF_PUTT;g->strokes++;g->shot_x=g->x;g->shot_y=g->y;g->roll_time=0;g->fast=0;g->vx=cos(g->angle)*g->power*360;g->vy=sin(g->angle)*g->power*360;g->mode=ROLL;break;case ROLL:g->fast=1;break;case PAUSED:g->mode=g->previous;break;default:break;}}
 void golf_menu(Golf *g){switch(g->mode){case POWER:g->mode=AIM;break;case AIM:if(!g->strokes)g->mode=PLACE;else{g->previous=AIM;g->mode=PAUSED;}break;case PAUSED:g->mode=g->previous;break;case FINISHED:break;default:g->previous=g->mode;g->mode=PAUSED;break;}}
 
-/* Group 0 has directed material pairs. The low byte is on the left of
- * the directed segment in the record's numeric XY coordinates. Agreeing
- * nearest crossings on both sides identify a region; otherwise abstain. */
-static int surface(const CourseHole *h,double x,double y){
-    double left=-INFINITY,right=INFINITY;int lm=-1,rm=-1;
-    for(size_t i=0;i<h->edge_count[0];i++){
-        CourseEdge e=h->edges[0][i];CoursePoint a=h->vertices[e.a],b=h->vertices[e.b];
-        if((a.y>y)==(b.y>y))continue;
-        double at=a.x+(y-a.y)*(b.x-a.x)/(b.y-a.y);
-        int lo=e.material&255,hi=e.material>>8;
-        int before=b.y>a.y?lo:hi,after=b.y>a.y?hi:lo;
-        if(at<x-EPS&&at>left){left=at;lm=after;}
-        if(at>x+EPS&&at<right){right=at;rm=before;}
-    }
-    /* No crossing on one side is normal for the unbounded exterior. */
-    if(lm<0)lm=1;
-    if(rm<0)rm=1;
-    return lm==rm?lm:-1;
-}
-
 typedef struct {double t,nx,ny;} Hit;
 static void candidate(Hit *hit,double t,double nx,double ny,double dx,double dy){
     if(t>=-EPS&&t<=1&&t<hit->t&&dx*nx+dy*ny< -EPS)
@@ -78,7 +58,7 @@ static void advance(Golf *g,double dt){
        Group 1 is not used: its reflected/offset pairs are not proven walls. */
     for(unsigned iter=0;iter<4&&dt>EPS;iter++){
         double dx=g->vx*dt,dy=g->vy*dt;Hit hit={2,0,0};
-        int before=g->hole?surface(g->hole,g->x,g->y):-1;
+        int before=g->hole?course_surface(g->hole,g->x,g->y):-1;
         if(g->hole)for(size_t i=0;i<g->hole->edge_count[0];i++){
             CourseEdge e=g->hole->edges[0][i];if(!course_wall(&e))continue;
             wall_hit(&hit,g->x,g->y,dx,dy,g->hole->vertices[e.a],g->hole->vertices[e.b]);
@@ -89,7 +69,7 @@ static void advance(Golf *g,double dt){
         /* A confirmed transition from a non-exterior region to material 1
            returns the ball to its previous shot position. Unknown regions
            (including slope/object candidates) are deliberately not hazards. */
-        if(g->hole&&before>1&&surface(g->hole,g->x,g->y)==1){finish_shot(g,1);return;}
+        if(g->hole&&before>1&&course_surface(g->hole,g->x,g->y)==1){finish_shot(g,1);return;}
         if(hit.t>1)return;
         g->audio_events|=GOLF_BOUNCE;
         double dot=g->vx*hit.nx+g->vy*hit.ny;
@@ -102,10 +82,15 @@ void golf_tick(Golf *g,double dt){
     if(g->mode==POWER){g->phase=fmod(g->phase+dt,2);g->power=1-fabs(1-g->phase);return;}
     if(g->mode!=ROLL)return;
     double remaining=dt*(g->fast?4:1);
-    while(remaining>1e-9&&g->mode==ROLL){double step=fmin(remaining,0.005);remaining-=step;g->roll_time+=step;advance(g,step);
+    while(remaining>1e-9&&g->mode==ROLL){double step=fmin(remaining,0.005);remaining-=step;g->roll_time+=step;
+        double ax=0,ay=0;
+        course_slope(course_surface(g->hole,g->x,g->y),&ax,&ay);
+        g->vx+=ax*step;g->vy+=ay*step;
+        advance(g,step);
         if(g->mode==ROLL){double drag=exp(-DRAG*step);g->vx*=drag;g->vy*=drag;double speed=hypot(g->vx,g->vy);
             if(g->hole&&(g->x<0||g->x>256||g->y<0||g->y>256))finish_shot(g,1);
-            else if(speed<1||g->roll_time>15)finish_shot(g,0);
+            else if(g->roll_time>15)finish_shot(g,0);
+            else if(speed<1&&!course_slope(course_surface(g->hole,g->x,g->y),&ax,&ay))finish_shot(g,0);
         }
         if(g->mode!=ROLL)g->vx=g->vy=0;
     }

@@ -28,5 +28,12 @@ int course_row(const uint8_t *data,size_t dn,const uint8_t *index,size_t in,unsi
 /* Geometry coordinates are y-up. World map pixels are y-down. */
 void course_world(const CourseHole *h,double x,double y,double *wx,double *wy);
 int course_pixel(const uint8_t *data,size_t dn,const uint8_t *index,size_t in,unsigned x,unsigned y,uint16_t *out);
+/* Raw original 16.16-compatible header words, not assigned physical units. */
+int course_physics_words(const CourseHole *h,uint32_t out[5]);
+/* Directed region lookup; -1 means ambiguous/boundary. */
+int course_surface(const CourseHole *h,double x,double y);
+/* Original slope byte: eight directions, observed grade codes 0, 8, 15.
+ * Returns 1 for a recognized code and a provisional acceleration vector. */
+int course_slope(int material,double *ax,double *ay);
 int course_wall(const CourseEdge *e);
 #endif
