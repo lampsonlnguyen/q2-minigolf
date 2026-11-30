@@ -165,3 +165,7 @@ See [Phase 13A notes](docs/phase13.md). Original placed sprite sequences now ani
 ## Phase 13B — terrain and slope reconstruction
 
 See [Phase 13B notes](docs/phase13b.md). The original terrain encodes 24 directional slope values across 50 holes; the engine uses inferred direction and provisional acceleration. Original friction and trigger semantics remain unresolved.
+
+## Phase 13C — water hazards and object-trigger links (partial)
+
+See [Phase 13C notes](docs/phase13c.md). Swept water recovery is implemented, and original object-slot links are validated during hole loading. Moving trap collision timing and shortcut behavior remain unresolved.

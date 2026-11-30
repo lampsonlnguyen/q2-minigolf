@@ -35,5 +35,11 @@ int course_surface(const CourseHole *h,double x,double y);
 /* Original slope byte: eight directions, observed grade codes 0, 8, 15.
  * Returns 1 for a recognized code and a provisional acceleration vector. */
 int course_slope(int material,double *ax,double *ay);
+#define COURSE_WATER 6
+/* Earliest directed center crossing into material along a segment.
+ * Returns a fraction in [0,1], or 2 if no entry. */
+double course_region_entry(const CourseHole *h,int material,double x,double y,double dx,double dy);
+/* Original material 0x30..0x3f encodes an object-table index. */
+int course_trigger_index(int material);
 int course_wall(const CourseEdge *e);
 #endif

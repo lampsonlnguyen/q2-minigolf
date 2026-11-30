@@ -65,6 +65,33 @@ static void slope_physics(void){
     assert(course_surface(NULL,20,20)==-1);
     assert(course_surface(&h,NAN,20)==-1);
 }
+static void water_physics(void){
+    static CourseHole h;h.has_playfield=1;h.tee_x=10;h.tee_y=20;h.cup=(CoursePoint){100,100};
+    /* Thin channel: left and right borders are directed into a closed
+       material-6 rectangle, surrounded by green. */
+    h.vertex_count=4;
+    h.vertices[0]=(CoursePoint){20,10};h.vertices[1]=(CoursePoint){21,10};
+    h.vertices[2]=(CoursePoint){21,30};h.vertices[3]=(CoursePoint){20,30};
+    h.edge_count[0]=4;
+    for(unsigned i=0;i<4;i++)h.edges[0][i]=(CourseEdge){i,(i+1)%4,0,0x306,0x800};
+    assert(fabs(course_region_entry(&h,6,10,20,20,0)-.5)<1e-8);
+    assert(fabs(course_region_entry(&h,6,30,20,-20,0)-.45)<1e-8);
+    assert(course_region_entry(&h,6,10,5,20,0)==2);
+    assert(course_region_entry(&h,6,10,10,20,0)==2);
+    assert(course_region_entry(&h,6,10,20,-20,0)==2);
+    Golf g;assert(!golf_init_hole(&g,&h));g.mode=ROLL;g.vx=360;g.shot_x=10;g.shot_y=20;g.strokes=1;
+    golf_tick(&g,.1);assert(g.mode==AIM&&g.x==10&&g.y==20&&(g.audio_events&GOLF_HAZARD)&&g.strokes==1);
+    assert(!g.vx&&!g.vy&&!g.sunk);
+    golf_init_hole(&g,&h);g.mode=ROLL;g.vx=360;g.shot_x=10;g.shot_y=20;g.strokes=10;
+    golf_tick(&g,.1);assert(g.mode==FINISHED&&!g.sunk&&g.x==10);
+    /* A real rim before the water prevents a false splash. */
+    h.vertices[4]=(CoursePoint){16,0};h.vertices[5]=(CoursePoint){16,40};h.vertex_count=6;
+    h.edges[0][4]=(CourseEdge){4,5,0,0x203,0x800};h.edge_count[0]=5;
+    golf_init_hole(&g,&h);g.mode=ROLL;g.vx=360;g.shot_x=10;g.shot_y=20;g.strokes=1;
+    golf_tick(&g,.025);assert(g.vx<0&&(g.audio_events&GOLF_BOUNCE)&&!(g.audio_events&GOLF_HAZARD));
+    assert(course_trigger_index(0x30)==0&&course_trigger_index(0x33)==3&&course_trigger_index(0x3f)==15);
+    assert(course_trigger_index(0x2f)==-1&&course_trigger_index(0x40)==-1);
+}
 static unsigned char *read_blob(const char *root,const char *name,size_t *n){
     char path[1024];int len=snprintf(path,sizeof path,"%s/%s",root,name);assert(len>0&&(size_t)len<sizeof path);
     FILE *f=fopen(path,"rb");assert(f);assert(!fseek(f,0,SEEK_END));long size=ftell(f);assert(size>0);rewind(f);
@@ -107,4 +134,4 @@ static void original_shots(const char *root){
     assert(slope_holes==50&&codes==0xffffffu);
     printf("%u original-hole shot traces terminated across 54 holes; 24 slope codes in %u holes\n",shots,slope_holes);
 }
-int main(int argc,char **argv){physics();collision_and_hazards();slope_physics();if(argc>1)original_shots(argv[1]);Golf g;golf_init(&g,0,0);golf_select(&g);assert(g.mode==AIM);golf_wheel(&g,2);assert(g.angle>0);golf_select(&g);for(int i=0;i<5;i++)golf_tick(&g,.1);assert(g.power>.49&&g.power<.51);golf_menu(&g);assert(g.mode==AIM);golf_select(&g);golf_tick(&g,.1);golf_select(&g);assert(g.mode==ROLL&&g.strokes==1);golf_menu(&g);assert(g.mode==PAUSED);golf_select(&g);for(int i=0;i<100;i++)golf_tick(&g,.1);assert(g.mode==AIM);return 0;}
+int main(int argc,char **argv){physics();collision_and_hazards();slope_physics();water_physics();if(argc>1)original_shots(argv[1]);Golf g;golf_init(&g,0,0);golf_select(&g);assert(g.mode==AIM);golf_wheel(&g,2);assert(g.angle>0);golf_select(&g);for(int i=0;i<5;i++)golf_tick(&g,.1);assert(g.power>.49&&g.power<.51);golf_menu(&g);assert(g.mode==AIM);golf_select(&g);golf_tick(&g,.1);golf_select(&g);assert(g.mode==ROLL&&g.strokes==1);golf_menu(&g);assert(g.mode==PAUSED);golf_select(&g);for(int i=0;i<100;i++)golf_tick(&g,.1);assert(g.mode==AIM);return 0;}

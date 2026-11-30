@@ -33,6 +33,8 @@ static Menu menu;
 static MenuText menu_strings;
 static uint8_t *text_data;
 static CourseArt course_assets;
+static CourseObjects course_objects_data;
+static uint16_t linked_slots;
 static CoursePlacements placements,world_scene;
 static unsigned scene_course=3;
 static double scene_clock;
@@ -66,7 +68,9 @@ static int setup(const char *assets,const Q2UI *u){
         int k=snprintf(path,sizeof path,"%s/c%02u%s",assets,u->course,suffix[i]);
         if(k<0||(size_t)k>=sizeof path||!(d[i]=load(path,&n[i])))goto done;
     }
-    if(course_hole(d[0],n[0],d[1],n[1],u->hole,&hole)||golf_init_hole(&golf,&hole)||
+    if(course_hole(d[0],n[0],d[1],n[1],u->hole,&hole)||
+       course_objects(&course_objects_data,d[0],n[0],d[1],n[1],u->hole,hole.tail_offset)||
+       course_linked_slots(&hole,&course_objects_data,&linked_slots)||golf_init_hole(&golf,&hole)||
        original_background(&hole,d[0],n[0],d[1],n[1],bg)||
        course_art(&course_assets,d[0],n[0],d[1],n[1],d[2],n[2],d[3],n[3])||
        course_placements(&placements,&course_assets,d[0],n[0],d[1],n[1],u->hole)||

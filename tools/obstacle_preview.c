@@ -16,7 +16,7 @@ static uint16_t frame[320*240];
 static int ppm(const char *p,const uint16_t *f,unsigned w,unsigned hgt){FILE *out=fopen(p,"wb");if(!out)return -1;fprintf(out,"P6\n%u %u\n255\n",w,hgt);for(size_t j=0;j<(size_t)w*hgt;j++){unsigned v=f[j];unsigned char rgb[3]={(v>>11)*255/31,((v>>5)&63)*255/63,(v&31)*255/31};if(fwrite(rgb,1,3,out)!=3){fclose(out);return -1;}}return fclose(out);}
 int main(int argc,char **argv){
     if(argc!=2&&argc!=3){fprintf(stderr,"usage: %s ASSETS [OUTPUT_PREFIX]\n",argv[0]);return 2;}
-    unsigned ts=0,ta=0,tf=0,to=0,tv=0,te=0,tp=0;
+    unsigned ts=0,ta=0,tf=0,to=0,tv=0,te=0,tp=0,water_edges=0,water_holes=0,trigger_slots=0,trigger_holes=0,properties=0;
     for(unsigned c=0;c<3;c++){
         size_t n[4]={0};uint8_t *d[4];const char *suffix[]={"","0","sheets","sheets0"};for(unsigned i=0;i<4;i++){d[i]=load(argv[1],suffix[i],c,&n[i]);assert(d[i]);}
         assert(!course_art(&a,d[0],n[0],d[1],n[1],d[2],n[2],d[3],n[3]));
@@ -37,6 +37,14 @@ int main(int argc,char **argv){
         }
         for(unsigned i=0;i<18;i++){
             CourseObjects o;CoursePlacements pl;assert(!course_hole(d[0],n[0],d[1],n[1],i,&h));assert(!course_objects(&o,d[0],n[0],d[1],n[1],i,h.tail_offset));
+            uint16_t mask=0;assert(!course_linked_slots(&h,&o,&mask));trigger_holes+=mask!=0;
+            for(unsigned j=0;j<16;j++)if(mask&(1u<<j)){trigger_slots++;CourseObjects bad_slot=o;memset(&bad_slot.slots[j],0,sizeof bad_slot.slots[j]);uint16_t ignored;assert(course_linked_slots(&h,&bad_slot,&ignored));}
+            unsigned wet=0;
+            for(size_t j=0;j<h.edge_count[0];j++){
+                CourseEdge e=h.edges[0][j];properties+=e.property!=0;
+                wet+=(e.material&255)==COURSE_WATER;wet+=(e.material>>8)==COURSE_WATER;
+            }
+            water_edges+=wet;water_holes+=wet!=0;
             assert(!course_placements(&pl,&a,d[0],n[0],d[1],n[1],i));places+=pl.count;
             assert(!original_background(&h,d[0],n[0],d[1],n[1],frame));assert(!course_scene(&a,&pl,&h,0,frame));
             if(argc==3&&i==0){char path[1024];snprintf(path,sizeof path,"%s-scene-%u.ppm",argv[2],c);assert(!ppm(path,frame,320,240));}
@@ -55,5 +63,8 @@ int main(int argc,char **argv){
         ts+=a.sprite_count;ta+=a.animation_count;tf+=frames;to+=objects;tv+=slots;te+=empty;
         for(unsigned i=0;i<4;i++)free(d[i]);
     }
-    printf("Total: %u sprites (%u blank), %u sequences, %u frame references, %u extra objects, %u nonzero slots; 54 holes validated\n",ts,te,ta,tf,to,tv);printf("%u scene placements rendered at two sequence steps\n",tp);return 0;
+    printf("Total: %u sprites (%u blank), %u sequences, %u frame references, %u extra objects, %u nonzero slots; 54 holes validated\n",ts,te,ta,tf,to,tv);printf("%u scene placements rendered at two sequence steps\n",tp);
+    assert(water_edges==206&&water_holes==10&&trigger_slots==46&&trigger_holes==27&&properties==121);
+    printf("%u water boundary labels in %u holes; %u linked object slots in %u holes; %u nonzero edge properties preserved\n",water_edges,water_holes,trigger_slots,trigger_holes,properties);
+    return 0;
 }

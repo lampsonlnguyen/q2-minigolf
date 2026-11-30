@@ -119,6 +119,42 @@ int course_surface(const CourseHole *h,double x,double y){
     if(b>1&&a<0)return b;
     return -1;
 }
+int course_trigger_index(int material){
+    return material>=0x30&&material<=0x3f?material-0x30:-1;
+}
+double course_region_entry(const CourseHole *h,int material,double x,double y,double dx,double dy){
+    const double eps=1e-8;
+    if(!h||material<0||material>255||!isfinite(x)||!isfinite(y)||!isfinite(dx)||!isfinite(dy)||
+       h->edge_count[0]>MAX_EDGES||h->vertex_count>MAX_VERTICES)return 2;
+    double best=2;
+    /* Skip scanning the region on holes without a boundary of this type. */
+    int found=0;
+    for(size_t i=0;i<h->edge_count[0];i++){
+        CourseEdge e=h->edges[0][i];
+        int lo=e.material&255,hi=e.material>>8;
+        if(lo==hi||(lo!=material&&hi!=material))continue;
+        if(e.a>=h->vertex_count||e.b>=h->vertex_count)return 2;
+        found=1;
+        CoursePoint a=h->vertices[e.a],b=h->vertices[e.b];
+        double sx=b.x-a.x,sy=b.y-a.y;
+        double cross=sx*dy-sy*dx;
+        /* The low byte is on the positive cross-product side. */
+        if(fabs(cross)<eps||(cross>0?lo:hi)!=material)continue;
+        double rx=x-a.x,ry=y-a.y;
+        double t=(sy*rx-sx*ry)/cross;
+        double u=(rx*dy-ry*dx)/cross;
+        if(t< -eps||t>1+eps||u< -eps||u>1+eps)continue;
+        if(u<=eps||u>=1-eps){
+            /* At a shared vertex, a mere touch is not a crossing. Check
+               a point just beyond it rather than relying on edge order. */
+            double len=hypot(dx,dy);
+            if(len<eps||course_surface(h,x+dx*t+dx/len*.001,y+dy*t+dy/len*.001)!=material)continue;
+        }
+        t=fmax(0,fmin(1,t));if(t<best)best=t;
+    }
+    if(found&&course_surface(h,x,y)==material)return 0;
+    return best;
+}
 int course_wall(const CourseEdge *e){
     /* Provisional material interpretation: 1 outside, 2 rim, 3 green,
        4 tee. Visual alignment shows 2/3 edges at the inner rim on hole 1.

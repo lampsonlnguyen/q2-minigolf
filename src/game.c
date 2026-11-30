@@ -64,6 +64,16 @@ static void advance(Golf *g,double dt){
             wall_hit(&hit,g->x,g->y,dx,dy,g->hole->vertices[e.a],g->hole->vertices[e.b]);
         }
         double t=fmin(1,hit.t);
+        /* Water is a directed region, not a reflecting wall. Sweep the
+           center to avoid skipping narrow channels at high putt speed.
+           A solid wall encountered first protects the ball. */
+        double water=course_region_entry(g->hole,COURSE_WATER,g->x,g->y,dx,dy);
+        if(water<=t&&water<hit.t){
+            /* Give water precedence on an exact tie with cup capture;
+               a cup strictly before it remains valid. */
+            if(water>EPS&&cup_cross(g,dx*(water-EPS),dy*(water-EPS)))return;
+            finish_shot(g,1);return;
+        }
         if(cup_cross(g,dx*t,dy*t))return;
         g->x+=dx*t;g->y+=dy*t;
         /* A confirmed transition from a non-exterior region to material 1

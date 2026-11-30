@@ -48,6 +48,20 @@ int course_objects(CourseObjects *o,const uint8_t *d,size_t dn,const uint8_t *ix
     for(unsigned i=0;i<16;i++){const uint8_t *q=p+pos+16*i;CourseObjectSlot *v=&o->slots[i];v->x=(int16_t)u16(q);v->y=(int16_t)u16(q+2);for(unsigned j=0;j<3;j++)v->unknown[j]=u32(q+4+4*j);}
     o->trailer[0]=u32(p+pos+260);o->trailer[1]=u32(p+pos+264);return 0;
 }
+int course_linked_slots(const CourseHole *h,const CourseObjects *o,uint16_t *mask){
+    if(!h||!o||!mask||h->edge_count[0]>MAX_EDGES)return -1;
+    uint16_t bits=0;
+    for(size_t i=0;i<h->edge_count[0];i++){
+        for(unsigned side=0;side<2;side++){
+            int slot=course_trigger_index((h->edges[0][i].material>>(8*side))&255);
+            if(slot<0)continue;
+            const CourseObjectSlot *s=&o->slots[slot];
+            if(!s->x&&!s->y&&!s->unknown[0]&&!s->unknown[1]&&!s->unknown[2])return -1;
+            bits|=(uint16_t)(1u<<slot);
+        }
+    }
+    *mask=bits;return 0;
+}
 int course_animation_frame(const CourseArt *a,unsigned animation,unsigned step,unsigned *sprite){
     if(!a||!sprite||animation>=a->animation_count||step>=a->animations[animation].count)return -1;
     *sprite=a->animations[animation].frames[step];return 0;

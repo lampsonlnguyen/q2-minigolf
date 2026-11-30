@@ -33,6 +33,8 @@ int course_scene_timed(const CourseArt *a,const CoursePlacements *p,const Course
 int course_scene(const CourseArt *a,const CoursePlacements *p,const CourseHole *h,unsigned step,uint16_t *frame);
 /* Caller retains the data and sheet blobs for the lifetime of CourseArt. */
 int course_art(CourseArt *a,const uint8_t *d,size_t dn,const uint8_t *ix,size_t in,const uint8_t *s,size_t sn,const uint8_t *si,size_t sin);
+/* Validate geometry references to nonempty slots, return their bitmask. */
+int course_linked_slots(const CourseHole *h,const CourseObjects *o,uint16_t *mask);
 int course_objects(CourseObjects *o,const uint8_t *d,size_t dn,const uint8_t *ix,size_t in,unsigned hole,size_t tail_offset);
 /* Explicit frame index; does not guess timing or loop/trigger behavior. */
 int course_animation_frame(const CourseArt *a,unsigned animation,unsigned step,unsigned *sprite);
