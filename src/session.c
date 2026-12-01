@@ -53,7 +53,7 @@ int round_restore(const GolfRound *r,Golf *g){
     const CourseHole *h=g->hole;*g=r->shot;g->hole=h;g->audio_events=0;return 0;
 }
 static int valid(const Profile *p){
-    if(p->music>1||p->fx>1||p->player>2||!p->unlocked||p->unlocked>3||p->aces>p->holes)return 0;
+    if(p->status_display>1||p->music>1||p->fx>1||p->player>2||!p->unlocked||p->unlocked>3||p->aces>p->holes)return 0;
     for(unsigned i=0;i<3;i++)if(p->best[i]&&(p->best[i]<18||p->best[i]>180||i>=p->unlocked))return 0;
     const GolfRound *r=&p->round;if(r->valid>1)return 0;if(!r->valid)return 1;
     if(r->mode>ROUND_PRACTICE||r->course>=p->unlocked||r->hole>=18||r->turn>(r->mode==ROUND_PASS?1u:0u)||r->sex[0]>1||r->sex[1]>1||r->has_shot>1)return 0;
@@ -81,7 +81,8 @@ static int encode(const Profile *p,uint8_t b[SAVE_SIZE]){
     const Golf *g=&r->shot;put32(&w,g->mode);put32(&w,g->strokes);put32(&w,g->sunk);put32(&w,g->fast);
     const double values[]={g->angle,g->power,g->phase,g->x,g->y,g->vx,g->vy,g->shot_x,g->shot_y,g->roll_time};
     for(unsigned i=0;i<10;i++)putd(&w,values[i]);
-    if(w>b+SAVE_SIZE-4)return -1;
+    if(w>=b+SAVE_SIZE-4)return -1;
+    *w++=(uint8_t)p->status_display;
     w=b+SAVE_SIZE-4;put32(&w,checksum(b,SAVE_SIZE-4));return 0;
 }
 static int decode(Profile *p,const uint8_t b[SAVE_SIZE]){
@@ -92,6 +93,7 @@ static int decode(Profile *p,const uint8_t b[SAVE_SIZE]){
     memcpy(r->scores,q,36);q+=36;memcpy(r->pars,q,18);q+=18;
     unsigned mode=get32(&q);if(mode>FINISHED)return -1;g->mode=(GolfMode)mode;g->strokes=get32(&q);g->sunk=get32(&q);g->fast=get32(&q);
     double *values[]={&g->angle,&g->power,&g->phase,&g->x,&g->y,&g->vx,&g->vy,&g->shot_x,&g->shot_y,&g->roll_time};for(unsigned i=0;i<10;i++)*values[i]=getd(&q);
+    t.status_display=*q;
     if(!valid(&t))return -1;
     if(!r->valid)t.round=(GolfRound){0};
     *p=t;return 0;

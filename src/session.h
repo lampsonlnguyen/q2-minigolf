@@ -11,7 +11,7 @@ typedef struct {
     Golf shot; /* pointer and transient audio events are never serialized */
 } GolfRound;
 typedef struct {
-    unsigned music,fx,player,unlocked;
+    unsigned music,fx,player,unlocked,status_display;
     uint32_t holes,aces,best[3]; /* zero best = no completed round */
     GolfRound round;
 } Profile;
