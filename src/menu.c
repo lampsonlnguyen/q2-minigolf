@@ -23,6 +23,9 @@ static const unsigned *rows(MenuPage p,unsigned *n){
     case M_RETURN:*n=3;return return_ids;case M_COURSE:*n=3;return NULL;case M_HOLE:*n=18;return NULL;default:*n=0;return NULL;}
 }
 static void page(Menu *m,MenuPage p){m->page=p;m->choice=m->scroll=0;m->wheel=0;}
+/* Returning from a child page should highlight the entry that opened it. */
+static void focus(Menu *m,MenuPage p,unsigned choice){page(m,p);m->choice=choice;}
+static void parent_focus(Menu *m,unsigned main_choice,unsigned pause_choice){focus(m,m->parent,m->parent==M_PAUSE?pause_choice:main_choice);}
 void menu_init(Menu *m){memset(m,0,sizeof *m);profile_init(&m->profile);m->volume=100;page(m,M_MAIN);}
 static void notice(Menu *m,unsigned id,MenuPage dest){m->notice=id;m->parent=dest;page(m,M_NOTICE);}
 void menu_save_result(Menu *m,int ok,int exit_requested){
@@ -30,13 +33,13 @@ void menu_save_result(Menu *m,int ok,int exit_requested){
     else notice(m,0,M_PAUSE);
 }
 static MenuAction back(Menu *m){
-    switch(m->page){case M_MAIN:page(m,M_CONFIRM_EXIT);break;case M_CONFIRM_EXIT:case M_CONFIRM_NEW:case M_MODES:case M_STATS:page(m,M_MAIN);break;
-    case M_COURSE:page(m,M_MODES);break;case M_HOLE:page(m,M_COURSE);break;
+    switch(m->page){case M_MAIN:page(m,M_CONFIRM_EXIT);break;case M_CONFIRM_EXIT:focus(m,M_MAIN,6);break;case M_CONFIRM_NEW:case M_MODES:focus(m,M_MAIN,1);break;case M_STATS:focus(m,M_MAIN,4);break;
+    case M_COURSE:focus(m,M_MODES,m->mode);break;case M_HOLE:focus(m,M_COURSE,m->course);break;
     case M_PAUSE:case M_TURN:page(m,M_PLAY);return M_RESUME;
-    case M_VOLUME:page(m,m->parent);break;
-    case M_RETURN:case M_SCORE:page(m,M_PAUSE);break;
-    case M_CONFIRM_SAVE:page(m,m->save_exit?M_PAUSE:M_RETURN);break;case M_CONFIRM_ABANDON:page(m,M_RETURN);break;
-    case M_CONFIRM_RESET:page(m,M_OPTIONS);break;case M_OPTIONS:case M_HELP:page(m,m->parent);break;case M_INFO:page(m,M_HELP);break;
+    case M_VOLUME:parent_focus(m,2,1);break;
+    case M_RETURN:focus(m,M_PAUSE,5);break;case M_SCORE:focus(m,M_PAUSE,3);break;
+    case M_CONFIRM_SAVE:focus(m,m->save_exit?M_PAUSE:M_RETURN,m->save_exit?6:0);break;case M_CONFIRM_ABANDON:focus(m,M_RETURN,1);break;
+    case M_CONFIRM_RESET:focus(m,M_OPTIONS,5);break;case M_OPTIONS:parent_focus(m,3,2);break;case M_HELP:parent_focus(m,5,4);break;case M_INFO:focus(m,M_HELP,m->info);break;
     case M_END:case M_RESULT:page(m,M_MAIN);m->round_active=0;return M_HOME;
     case M_NOTICE:page(m,m->parent);break;default:return M_NONE;}return M_DRAW;
 }
@@ -75,15 +78,15 @@ static MenuAction select_row(Menu *m){
         else if(c==5&&m->parent==M_MAIN)page(m,M_CONFIRM_RESET);
         break;
     case M_HELP:m->info=c;page(m,M_INFO);break;
-    case M_INFO:page(m,M_HELP);break;case M_SCORE:page(m,M_PAUSE);break;case M_STATS:page(m,M_MAIN);break;
+    case M_INFO:focus(m,M_HELP,m->info);break;case M_SCORE:focus(m,M_PAUSE,3);break;case M_STATS:focus(m,M_MAIN,4);break;
     case M_END:page(m,M_RESULT);break;case M_RESULT:page(m,M_MAIN);m->round_active=0;return M_HOME;
-    case M_CONFIRM_EXIT:if(c)return M_EXIT;page(m,M_MAIN);break;
-    case M_CONFIRM_NEW:page(m,c?M_MODES:M_MAIN);break;
+    case M_CONFIRM_EXIT:if(c)return M_EXIT;focus(m,M_MAIN,6);break;
+    case M_CONFIRM_NEW:if(c)page(m,M_MODES);else focus(m,M_MAIN,1);break;
     case M_CONFIRM_RESET:
-        if(c){unsigned music=p->music,fx=p->fx,player=p->player,status=p->status_display;profile_init(p);p->music=music;p->fx=fx;p->player=player;p->status_display=status;m->dirty=1;m->course=m->hole=0;notice(m,49,M_MAIN);}else page(m,M_OPTIONS);break;
-    case M_CONFIRM_SAVE:if(c)return m->save_exit?M_SAVE_EXIT:M_SAVE_HOME;page(m,m->save_exit?M_PAUSE:M_RETURN);break;
-    case M_CONFIRM_ABANDON:if(c){p->round=(GolfRound){0};m->round_active=0;m->dirty=1;page(m,M_MAIN);return M_HOME;}page(m,M_RETURN);break;
-    case M_VOLUME:page(m,m->parent);break;
+        if(c){unsigned music=p->music,fx=p->fx,player=p->player,status=p->status_display;profile_init(p);p->music=music;p->fx=fx;p->player=player;p->status_display=status;m->dirty=1;m->course=m->hole=0;notice(m,49,M_MAIN);}else focus(m,M_OPTIONS,5);break;
+    case M_CONFIRM_SAVE:if(c)return m->save_exit?M_SAVE_EXIT:M_SAVE_HOME;focus(m,m->save_exit?M_PAUSE:M_RETURN,m->save_exit?6:0);break;
+    case M_CONFIRM_ABANDON:if(c){p->round=(GolfRound){0};m->round_active=0;m->dirty=1;page(m,M_MAIN);return M_HOME;}focus(m,M_RETURN,1);break;
+    case M_VOLUME:parent_focus(m,2,1);break;
     case M_NOTICE:page(m,m->parent);break;
     default:return M_NONE;
     }
