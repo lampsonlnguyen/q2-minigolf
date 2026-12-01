@@ -19,6 +19,7 @@
 #include <sys/un.h>
 #include <time.h>
 #include <unistd.h>
+#define DIM_PATH "/tmp/q2-mini-golf.dim"
 #define SOCKET_PATH "/tmp/q2-mini-golf.input.sock"
 #define DEFAULT_ASSETS "/mnt/mmc/.mini-golf/assets"
 static volatile sig_atomic_t stop;
@@ -154,6 +155,20 @@ static void status_draw(const char *s){
     for(unsigned y=0;y<19;y++)for(unsigned x=0;x<QW;x++)
         land[y*QW+x]=panel[(y*240/281)*ORIGINAL_W+x*ORIGINAL_W/QW];
 }
+/* The firmware advertises dim as a whole capability word. */
+static int dim_capable(void){
+    FILE *f=fopen("/tmp/q2-addon.caps","r");if(!f)return 0;
+    char word[64];int found=0;
+    while(fscanf(f,"%63s",word)==1)if(!strcmp(word,"dim")){found=1;break;}
+    fclose(f);return found;
+}
+static int dim_request(unsigned on){
+    if(!on)return unlink(DIM_PATH)==0||errno==ENOENT;
+    int fd=open(DIM_PATH,O_WRONLY|O_CREAT|O_EXCL|O_CLOEXEC,0600);
+    if(fd<0)return 0;
+    if(close(fd)==0)return 1;
+    unlink(DIM_PATH);return 0;
+}
 int main(int argc,char **argv){
     const char *assets=DEFAULT_ASSETS,*device=NULL,*volume=NULL;
     /* Q2 audio=1 cards receive the output device and volume as argv[1:2].
@@ -184,6 +199,7 @@ int main(int argc,char **argv){
     input=socket(AF_UNIX,SOCK_DGRAM|SOCK_CLOEXEC|SOCK_NONBLOCK,0);if(input<0)goto done;
     struct sockaddr_un addr={.sun_family=AF_UNIX,.sun_path=SOCKET_PATH};
     if(bind(input,(struct sockaddr*)&addr,sizeof addr)){perror("input socket (remove stale socket only if no instance is running)");goto done;}bound=1;
+    menu.dim_supported=(unsigned)dim_capable();
     struct sigaction sa={.sa_handler=halt};sigemptyset(&sa.sa_mask);sigaction(SIGTERM,&sa,NULL);sigaction(SIGINT,&sa,NULL);
     audio_start(assets,device,volume);menu.volume=(unsigned)audio_volume_percent();
     double last=now(),transition_time=0,status_next=0;char status[32]={0};int dirty=1;rc=0;
@@ -194,6 +210,8 @@ int main(int argc,char **argv){
         int active=transition||menu.page==M_PLAY;
         int moving=transition||(menu.page==M_PLAY&&(golf.mode==ROLL||golf.mode==POWER));
         uint32_t tick=current_tick();
+        /* Firmware removes the request when the screen sleeps; do not recreate it. */
+        if(menu.dimmed&&access(DIM_PATH,F_OK)!=0&&errno==ENOENT){menu.dimmed=0;dirty=1;}
         if(menu.profile.status_display&&now()>=status_next){char fresh[32];status_read(fresh);status_next=now()+5;if(strcmp(fresh,status)){strcpy(status,fresh);dirty=1;}}
         if(dirty||moving||(active&&course_scene_changed(&course_assets,&placements,scene_tick,tick))){
             if(transition){unsigned step=(unsigned)fmin(CAMERA_STEPS,transition_time*30);
@@ -208,8 +226,9 @@ int main(int argc,char **argv){
         if(ready<0){if(errno==EINTR)continue;rc=1;break;}if(p.revents&(POLLERR|POLLHUP|POLLNVAL)){rc=1;break;}
         if(p.revents&POLLIN){for(int i=0;i<64;i++){char msg[64];ssize_t n=recv(input,msg,sizeof msg-1,MSG_TRUNC);if(n<0){if(errno==EAGAIN||errno==EWOULDBLOCK)break;if(errno==EINTR)continue;rc=1;stop=1;break;}if(n<=0||n>=(ssize_t)sizeof msg)continue;msg[n]=0;if(!strncmp(msg,"v ",2)){audio_volume(msg);menu.volume=(unsigned)audio_volume_percent();dirty=1;continue;}if(transition){if(!strcmp(msg,"k u 218")||!strcmp(msg,"k u 170")){transition=0;if(setup_session(assets,&u)){rc=1;stop=1;break;}dirty=1;}continue;}
                 unsigned old_course=u.course,old_hole=u.hole;int finished=menu.page==M_PLAY&&golf.mode==FINISHED;
-                unsigned old_volume=menu.volume;Action a=menu_game_input(&menu,&u,&golf,msg,par);
+                unsigned old_volume=menu.volume,old_dim=menu.dimmed;Action a=menu_game_input(&menu,&u,&golf,msg,par);
                 if(menu.volume!=old_volume)audio_set_volume_percent((int)menu.volume);
+                if(menu.dimmed!=old_dim&&!dim_request(menu.dimmed)){menu.dimmed=old_dim;fprintf(stderr,"Mini Golf: dim request failed\n");}
                 if(a==ACT_SAVE_HOME||a==ACT_SAVE_EXIT){
                     int ok=profile_save(&menu.profile,save_path)==0;
                     menu_save_result(&menu,ok,a==ACT_SAVE_EXIT);
@@ -236,5 +255,5 @@ int main(int argc,char **argv){
             fprintf(stderr,"Mini Golf: unable to save game on exit\n");rc=1;
         }
     }
-    audio_stop();free(text_data);release_course();for(unsigned i=0;i<4;i++)free(art_data[i]);if(mem!=MAP_FAILED){if(visible!=front){v.yoffset=front;ioctl(fb,FBIOPAN_DISPLAY,&v);}munmap(mem,f.smem_len);}if(input>=0)close(input);if(bound)unlink(SOCKET_PATH);if(fb>=0)close(fb);return rc;
+    audio_stop();free(text_data);release_course();for(unsigned i=0;i<4;i++)free(art_data[i]);if(mem!=MAP_FAILED){if(visible!=front){v.yoffset=front;ioctl(fb,FBIOPAN_DISPLAY,&v);}munmap(mem,f.smem_len);}if(input>=0)close(input);if(bound){if(menu.dimmed)dim_request(0);unlink(SOCKET_PATH);}if(fb>=0)close(fb);return rc;
 }
