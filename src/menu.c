@@ -173,6 +173,6 @@ void menu_draw(const Menu *m,const MenuText *t,const OriginalArt *a,uint16_t *la
     else if(ids){int y=m->page==M_MAIN?58:53;unsigned cid=confirm_text(m);if(cid){wrapped(a,f,t->s[cid],0,53,4);y=152;}
         for(unsigned i=0;i<count;i++,y+=21){if(i==m->choice){box(f,27,y-1,264,22,0x4368);original_sprite(a,14,f,29,y);}const char *s=t->s[ids[i]];
             if(m->page==M_OPTIONS&&i<2){snprintf(b,sizeof b,"%s%s",s,t->s[(i?p->fx:p->music)?78:79]);s=b;}else if(m->page==M_OPTIONS&&i==4){snprintf(b,sizeof b,"%s%s",s,t->s[44+p->player]);s=b;}line(a,f,47,y,s);if(unavailable(m,i))line(a,f,267,y,"-");}
-        if(m->page==M_MAIN||m->page==M_PAUSE||m->page==M_OPTIONS)line(a,f,47,209,"- NOT AVAILABLE");}
+        if(m->page==M_MAIN||m->page==M_PAUSE||m->page==M_OPTIONS){int disabled=0;for(unsigned i=0;i<count;i++)disabled|=unavailable(m,i);if(disabled)line(a,f,47,209,"- NOT AVAILABLE");}}
     original_fit(f,land);
 }
