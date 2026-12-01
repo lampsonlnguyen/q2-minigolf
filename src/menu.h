@@ -12,7 +12,7 @@ typedef enum {
 typedef enum { M_NONE,M_DRAW,M_START,M_RESUME,M_EXIT,M_HOME,M_CONTINUE,M_SAVE_HOME,M_SAVE_EXIT } MenuAction;
 typedef struct {
     MenuPage page,parent;
-    unsigned choice,course,hole,mode,info,scroll,round_active,dirty,notice,save_exit,volume,current_par;
+    unsigned choice,course,hole,mode,info,scroll,round_active,dirty,notice,save_exit,volume,current_par,dim_supported,dimmed;
     int wheel;
     Profile profile;
 } Menu;

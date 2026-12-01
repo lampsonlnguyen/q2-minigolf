@@ -70,6 +70,7 @@ static MenuAction select_row(Menu *m){
     case M_OPTIONS:
         if(c==0){p->music=!p->music;m->dirty=1;}else if(c==1){p->fx=!p->fx;m->dirty=1;}
         else if(c==2){p->status_display=!p->status_display;m->dirty=1;}
+        else if(c==3&&m->dim_supported)m->dimmed=!m->dimmed;
         else if(c==4&&m->parent==M_MAIN){p->player=(p->player+1)%3;m->dirty=1;}
         else if(c==5&&m->parent==M_MAIN)page(m,M_CONFIRM_RESET);
         break;
@@ -144,7 +145,7 @@ static void wrapped(const OriginalArt *a,uint16_t *f,const char *s,unsigned skip
     char b[64];unsigned count=0,shown=0;while(*s&&shown<max_lines){unsigned n=line_length(a,s,272);
         memcpy(b,s,n);b[n]=0;if(count++>=skip){line(a,f,24,y+21*(int)shown,b);shown++;}s+=n;if(*s==' '||*s=='\n')s++;else if(!n)s++;}
 }
-static int unavailable(const Menu *m,unsigned i){switch(m->page){case M_MAIN:return i==0&&!m->profile.round.valid;case M_OPTIONS:return i==3||(i>=4&&m->parent!=M_MAIN);default:return 0;}}
+static int unavailable(const Menu *m,unsigned i){switch(m->page){case M_MAIN:return i==0&&!m->profile.round.valid;case M_OPTIONS:return (i==3&&!m->dim_supported)||(i>=4&&m->parent!=M_MAIN);default:return 0;}}
 static unsigned confirm_text(const Menu *m){switch(m->page){case M_CONFIRM_EXIT:return 60;case M_CONFIRM_NEW:return 70;case M_CONFIRM_RESET:return 48;case M_CONFIRM_SAVE:return m->save_exit?61:93;case M_CONFIRM_ABANDON:return 96;default:return 0;}}
 static void score_draw(const Menu *m,const MenuText *t,const OriginalArt *a,uint16_t *f){
     const GolfRound *r=&m->profile.round;char b[40];int pass=r->mode==ROUND_PASS;
@@ -173,7 +174,7 @@ void menu_draw(const Menu *m,const MenuText *t,const OriginalArt *a,uint16_t *la
     else if(m->page==M_HOLE){for(unsigned i=0;i<18;i++){int x=29+91*(int)(i%3),y=57+25*(int)(i/3);if(i==m->choice)box(f,x-3,y-2,78,22,0x4368);snprintf(b,sizeof b,"%s %u",t->s[28],i+1);line(a,f,x,y,b);}}
     else if(ids){int y=m->page==M_MAIN?58:53;unsigned cid=confirm_text(m);if(cid){wrapped(a,f,t->s[cid],0,53,4);y=152;}
         for(unsigned i=0;i<count;i++,y+=21){if(i==m->choice){box(f,27,y-1,264,22,0x4368);original_sprite(a,14,f,29,y);}const char *s=t->s[ids[i]];
-            if(m->page==M_OPTIONS&&i<3){snprintf(b,sizeof b,"%s%s",s,t->s[(i==2?p->status_display:i?p->fx:p->music)?78:79]);s=b;}else if(m->page==M_OPTIONS&&i==4){snprintf(b,sizeof b,"%s%s",s,t->s[44+p->player]);s=b;}line(a,f,47,y,s);if(unavailable(m,i))line(a,f,267,y,"-");}
+            if(m->page==M_OPTIONS&&i<3){snprintf(b,sizeof b,"%s%s",s,t->s[(i==2?p->status_display:i?p->fx:p->music)?78:79]);s=b;}else if(m->page==M_OPTIONS&&i==3&&m->dim_supported){snprintf(b,sizeof b,"%s%s",s,m->dimmed?"DIM":t->s[91]);s=b;}else if(m->page==M_OPTIONS&&i==4){snprintf(b,sizeof b,"%s%s",s,t->s[44+p->player]);s=b;}line(a,f,47,y,s);if(unavailable(m,i))line(a,f,267,y,"-");}
         if(m->page==M_MAIN||m->page==M_PAUSE||m->page==M_OPTIONS){int disabled=0;for(unsigned i=0;i<count;i++)disabled|=unavailable(m,i);if(disabled)line(a,f,47,209,"- NOT AVAILABLE");}}
     original_fit(f,land);
 }
