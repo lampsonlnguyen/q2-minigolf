@@ -156,10 +156,10 @@ static void status_draw(const char *s){
         land[y*QW+x]=panel[(y*240/281)*ORIGINAL_W+x*ORIGINAL_W/QW];
 }
 /* The firmware advertises dim as a whole capability word. */
-static int dim_capable(void){
+static int has_cap(const char *cap){
     FILE *f=fopen("/tmp/q2-addon.caps","r");if(!f)return 0;
     char word[64];int found=0;
-    while(fscanf(f,"%63s",word)==1)if(!strcmp(word,"dim")){found=1;break;}
+    while(fscanf(f,"%63s",word)==1)if(!strcmp(word,cap)){found=1;break;}
     fclose(f);return found;
 }
 static int dim_request(unsigned on){
@@ -168,6 +168,28 @@ static int dim_request(unsigned on){
     if(fd<0)return 0;
     if(close(fd)==0)return 1;
     unlink(DIM_PATH);return 0;
+}
+#define AUDIO_PATH "/tmp/q2-mini-golf.audio"
+/* Replace the request atomically: firmware must never observe partial text. */
+static int sound_request(const char *request){
+    char tmp[]=AUDIO_PATH ".app.XXXXXX";
+    int fd=mkstemp(tmp);if(fd<0)return 0;
+    size_t n=strlen(request);int ok=write(fd,request,n)==(ssize_t)n;
+    if(close(fd))ok=0;
+    if(ok&&rename(tmp,AUDIO_PATH)==0)return 1;
+    unlink(tmp);return 0;
+}
+/* 0 pending/invalid, 1 granted. Never open ALSA on an unrecognized reply. */
+static int sound_grant(char dev[32],char vol[8]){
+    FILE *f=fopen(AUDIO_PATH,"r");if(!f)return 0;
+    char line[64],extra[2];int count=0;
+    vol[0]=0;
+    if(fgets(line,sizeof line,f)&&strchr(line,'\n'))
+        count=sscanf(line,"%31s %7s %1s",dev,vol,extra);
+    fclose(f);
+    if(count<1||count>2)return 0;
+    if(strcmp(dev,"plughw:0,0")&&strcmp(dev,"plug:bluealsa")&&strcmp(dev,"usb"))return 0;
+    return audio_gain(vol)>=0;
 }
 int main(int argc,char **argv){
     const char *assets=DEFAULT_ASSETS,*device=NULL,*volume=NULL;
@@ -199,11 +221,22 @@ int main(int argc,char **argv){
     input=socket(AF_UNIX,SOCK_DGRAM|SOCK_CLOEXEC|SOCK_NONBLOCK,0);if(input<0)goto done;
     struct sockaddr_un addr={.sun_family=AF_UNIX,.sun_path=SOCKET_PATH};
     if(bind(input,(struct sockaddr*)&addr,sizeof addr)){perror("input socket (remove stale socket only if no instance is running)");goto done;}bound=1;
-    menu.dim_supported=(unsigned)dim_capable();
+    menu.dim_supported=(unsigned)has_cap("dim");
+    menu.native_supported=(unsigned)(!device&&has_cap("audio2"));
+    int waiting=0;
     struct sigaction sa={.sa_handler=halt};sigemptyset(&sa.sa_mask);sigaction(SIGTERM,&sa,NULL);sigaction(SIGINT,&sa,NULL);
-    audio_start(assets,device,volume);menu.volume=(unsigned)audio_volume_percent();
+    if(menu.native_supported){
+        waiting=sound_request("game\n");
+        if(!waiting){menu.native_music=1;fprintf(stderr,"Mini Golf: audio request failed\n");}
+    }else audio_start(assets,device,volume);
+    menu.volume=(unsigned)audio_volume_percent();
     double last=now(),transition_time=0,status_next=0;char status[32]={0};int dirty=1;rc=0;
     while(!stop){
+        if(waiting){char dev[32],vol[8];if(sound_grant(dev,vol)){
+            waiting=0;
+            if(!audio_start(assets,dev,vol))fprintf(stderr,"Mini Golf: audio grant could not start\n");
+            menu.volume=(unsigned)audio_volume_percent();dirty=1;
+        }}
         unsigned track=menu.round_active?3+u.course:(menu.page==M_COURSE?menu.choice:menu.course);
         audio_control(track,menu.profile.music,menu.profile.fx);
         audio_play(golf.audio_events);golf.audio_events=0;
@@ -226,7 +259,11 @@ int main(int argc,char **argv){
         if(ready<0){if(errno==EINTR)continue;rc=1;break;}if(p.revents&(POLLERR|POLLHUP|POLLNVAL)){rc=1;break;}
         if(p.revents&POLLIN){for(int i=0;i<64;i++){char msg[64];ssize_t n=recv(input,msg,sizeof msg-1,MSG_TRUNC);if(n<0){if(errno==EAGAIN||errno==EWOULDBLOCK)break;if(errno==EINTR)continue;rc=1;stop=1;break;}if(n<=0||n>=(ssize_t)sizeof msg)continue;msg[n]=0;if(!strncmp(msg,"v ",2)){audio_volume(msg);menu.volume=(unsigned)audio_volume_percent();dirty=1;continue;}if(transition){if(!strcmp(msg,"k u 218")||!strcmp(msg,"k u 170")){transition=0;if(setup_session(assets,&u)){rc=1;stop=1;break;}dirty=1;}continue;}
                 unsigned old_course=u.course,old_hole=u.hole;int finished=menu.page==M_PLAY&&golf.mode==FINISHED;
-                unsigned old_volume=menu.volume,old_dim=menu.dimmed;Action a=menu_game_input(&menu,&u,&golf,msg,par);
+                unsigned old_volume=menu.volume,old_dim=menu.dimmed,old_native=menu.native_music;Action a=menu_game_input(&menu,&u,&golf,msg,par);
+                if(menu.native_music!=old_native){
+                    if(menu.native_music){audio_stop();waiting=0;if(!sound_request("music\n")){menu.native_music=old_native;waiting=sound_request("game\n");}}
+                    else if(!(waiting=sound_request("game\n")))menu.native_music=old_native;
+                }
                 if(menu.volume!=old_volume)audio_set_volume_percent((int)menu.volume);
                 if(menu.dimmed!=old_dim&&!dim_request(menu.dimmed)){menu.dimmed=old_dim;fprintf(stderr,"Mini Golf: dim request failed\n");}
                 if(a==ACT_SAVE_HOME||a==ACT_SAVE_EXIT){
@@ -255,5 +292,5 @@ int main(int argc,char **argv){
             fprintf(stderr,"Mini Golf: unable to save game on exit\n");rc=1;
         }
     }
-    audio_stop();free(text_data);release_course();for(unsigned i=0;i<4;i++)free(art_data[i]);if(mem!=MAP_FAILED){if(visible!=front){v.yoffset=front;ioctl(fb,FBIOPAN_DISPLAY,&v);}munmap(mem,f.smem_len);}if(input>=0)close(input);if(bound){if(menu.dimmed)dim_request(0);unlink(SOCKET_PATH);}if(fb>=0)close(fb);return rc;
+    audio_stop();if(bound&&menu.native_supported)sound_request("music\n");free(text_data);release_course();for(unsigned i=0;i<4;i++)free(art_data[i]);if(mem!=MAP_FAILED){if(visible!=front){v.yoffset=front;ioctl(fb,FBIOPAN_DISPLAY,&v);}munmap(mem,f.smem_len);}if(input>=0)close(input);if(bound){if(menu.dimmed)dim_request(0);unlink(SOCKET_PATH);}if(fb>=0)close(fb);return rc;
 }
