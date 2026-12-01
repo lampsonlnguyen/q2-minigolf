@@ -169,7 +169,7 @@ int main(int argc,char **argv){
     struct sockaddr_un addr={.sun_family=AF_UNIX,.sun_path=SOCKET_PATH};
     if(bind(input,(struct sockaddr*)&addr,sizeof addr)){perror("input socket (remove stale socket only if no instance is running)");goto done;}bound=1;
     struct sigaction sa={.sa_handler=halt};sigemptyset(&sa.sa_mask);sigaction(SIGTERM,&sa,NULL);sigaction(SIGINT,&sa,NULL);
-    audio_start(assets,device,volume);
+    audio_start(assets,device,volume);menu.volume=(unsigned)audio_volume_percent();
     double last=now(),transition_time=0;int dirty=1;rc=0;
     while(!stop){
         unsigned track=menu.round_active?3+u.course:(menu.page==M_COURSE?menu.choice:menu.course);
@@ -188,9 +188,10 @@ int main(int argc,char **argv){
             else golf_tick(&golf,dt);
             if(moving)dirty=1;}last=t;
         if(ready<0){if(errno==EINTR)continue;rc=1;break;}if(p.revents&(POLLERR|POLLHUP|POLLNVAL)){rc=1;break;}
-        if(p.revents&POLLIN){for(int i=0;i<64;i++){char msg[64];ssize_t n=recv(input,msg,sizeof msg-1,MSG_TRUNC);if(n<0){if(errno==EAGAIN||errno==EWOULDBLOCK)break;if(errno==EINTR)continue;rc=1;stop=1;break;}if(n<=0||n>=(ssize_t)sizeof msg)continue;msg[n]=0;if(!strncmp(msg,"v ",2)){audio_volume(msg);continue;}if(transition){if(!strcmp(msg,"k u 218")||!strcmp(msg,"k u 170")){transition=0;if(setup_session(assets,&u)){rc=1;stop=1;break;}dirty=1;}continue;}
+        if(p.revents&POLLIN){for(int i=0;i<64;i++){char msg[64];ssize_t n=recv(input,msg,sizeof msg-1,MSG_TRUNC);if(n<0){if(errno==EAGAIN||errno==EWOULDBLOCK)break;if(errno==EINTR)continue;rc=1;stop=1;break;}if(n<=0||n>=(ssize_t)sizeof msg)continue;msg[n]=0;if(!strncmp(msg,"v ",2)){audio_volume(msg);menu.volume=(unsigned)audio_volume_percent();dirty=1;continue;}if(transition){if(!strcmp(msg,"k u 218")||!strcmp(msg,"k u 170")){transition=0;if(setup_session(assets,&u)){rc=1;stop=1;break;}dirty=1;}continue;}
                 unsigned old_course=u.course,old_hole=u.hole;int finished=menu.page==M_PLAY&&golf.mode==FINISHED;
-                Action a=menu_game_input(&menu,&u,&golf,msg,par);
+                unsigned old_volume=menu.volume;Action a=menu_game_input(&menu,&u,&golf,msg,par);
+                if(menu.volume!=old_volume)audio_set_volume_percent((int)menu.volume);
                 if(a==ACT_SAVE_HOME||a==ACT_SAVE_EXIT){
                     int ok=profile_save(&menu.profile,save_path)==0;
                     menu_save_result(&menu,ok,a==ACT_SAVE_EXIT);

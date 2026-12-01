@@ -21,6 +21,8 @@ int audio_start(const char *root,const char *device,const char *volume);
 void audio_control(unsigned track,int music,int fx);
 void audio_play(unsigned events);
 void audio_volume(const char *message);
+void audio_set_volume_percent(int percent);
+int audio_volume_percent(void);
 void audio_stop(void);
 int audio_gain(const char *arg);
 #endif

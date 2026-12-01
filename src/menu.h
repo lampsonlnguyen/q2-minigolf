@@ -5,14 +5,14 @@
 #define MENU_TEXT_COUNT 98
 typedef struct { const char *s[MENU_TEXT_COUNT]; } MenuText;
 typedef enum {
-    M_PLAY,M_MAIN,M_MODES,M_COURSE,M_HOLE,M_PAUSE,M_OPTIONS,M_HELP,M_INFO,M_SCORE,
+    M_PLAY,M_MAIN,M_MODES,M_COURSE,M_HOLE,M_PAUSE,M_VOLUME,M_OPTIONS,M_HELP,M_INFO,M_SCORE,
     M_CONFIRM_EXIT,M_RETURN,M_END,M_STATS,M_TURN,M_CONFIRM_NEW,M_CONFIRM_RESET,
     M_CONFIRM_SAVE,M_CONFIRM_ABANDON,M_RESULT,M_NOTICE
 } MenuPage;
 typedef enum { M_NONE,M_DRAW,M_START,M_RESUME,M_EXIT,M_HOME,M_CONTINUE,M_SAVE_HOME,M_SAVE_EXIT } MenuAction;
 typedef struct {
     MenuPage page,parent;
-    unsigned choice,course,hole,mode,info,scroll,round_active,dirty,notice,save_exit,current_par;
+    unsigned choice,course,hole,mode,info,scroll,round_active,dirty,notice,save_exit,volume,current_par;
     int wheel;
     Profile profile;
 } Menu;

@@ -81,13 +81,19 @@ void audio_mix_block(AudioMix *m,int16_t out[2*AUDIO_BLOCK]){
 }
 void audio_mix_close(AudioMix *m){shut(&m->music);for(unsigned i=0;i<AUDIO_CUES;i++)shut(&m->voice[i]);}
 
-static struct { AudioMix mix; pthread_t thread; int started; char device[32]; atomic_uint control,events; atomic_int stop,gain; } a;
+static struct { AudioMix mix; pthread_t thread; int started; char device[32]; atomic_uint control,events; atomic_int stop,gain,volume; } a = {.volume=ATOMIC_VAR_INIT(100)};
+static int volume_gain(unsigned v){return (int)(65536u*(v<50?2*v:18*v-800)/1000);}
+static int percent_for_gain(int gain){
+    unsigned best=0;int distance=65537;
+    for(unsigned v=0;v<=100;v++){int d=volume_gain(v)-gain;if(d<0)d=-d;if(d<distance){distance=d;best=v;}}
+    return (int)best;
+}
 int audio_gain(const char *s){
     if(!s||!*s)return 65536;
     int hard=*s=='h';if(hard)s++;
     unsigned v=0,n=0;while(*s>='0'&&*s<='9'){if(++n>3)return -1;v=v*10+(unsigned)(*s++-'0');}
     if(*s||!n||v>100)return -1;
-    return hard?65536:(int)(65536u*(v<50?2*v:18*v-800)/1000);
+    return hard?65536:volume_gain(v);
 }
 static void nap(void){struct timespec t={0,10000000};nanosleep(&t,NULL);}
 static int usb(char *out,size_t n){
@@ -140,7 +146,7 @@ static void *worker(void *unused){
 int audio_start(const char *root,const char *device,const char *volume){
     if(a.started||!device||(strcmp(device,"plughw:0,0")&&strcmp(device,"plug:bluealsa")&&strcmp(device,"usb")&&strcmp(device,"null")))return 0;
     int gain=audio_gain(volume);if(gain<0||!audio_mix_init(&a.mix,root))return 0;
-    strcpy(a.device,device);atomic_store(&a.gain,gain);atomic_store(&a.stop,0);atomic_store(&a.control,24);atomic_store(&a.events,0);
+    strcpy(a.device,device);atomic_store(&a.gain,gain);atomic_store(&a.volume,percent_for_gain(gain));atomic_store(&a.stop,0);atomic_store(&a.control,24);atomic_store(&a.events,0);
     if(pthread_create(&a.thread,NULL,worker,NULL)){audio_mix_close(&a.mix);return 0;}a.started=1;return 1;
 }
 void audio_control(unsigned track,int music,int fx){if(track<6)atomic_store(&a.control,track|(music?8u:0)|(fx?16u:0));}
@@ -148,6 +154,8 @@ void audio_play(unsigned events){if(a.started&&(atomic_load(&a.control)&16u))ato
 void audio_volume(const char *msg){
     if(!msg||strncmp(msg,"v ",2))return;
     const char *p=strchr(msg+2,' ');if(!p||p==msg+2)return;
-    int gain=audio_gain(p+1);if(gain>=0)atomic_store(&a.gain,gain);
+    int gain=audio_gain(p+1);if(gain>=0){atomic_store(&a.gain,gain);atomic_store(&a.volume,percent_for_gain(gain));}
 }
+void audio_set_volume_percent(int percent){if(percent<0)percent=0;if(percent>100)percent=100;atomic_store(&a.volume,percent);atomic_store(&a.gain,volume_gain((unsigned)percent));}
+int audio_volume_percent(void){return atomic_load(&a.volume);}
 void audio_stop(void){if(a.started){atomic_store(&a.stop,1);pthread_join(a.thread,NULL);a.started=0;}}
