@@ -138,6 +138,22 @@ static int self_check(const char *assets){
         now()-start,1000*load_time/holes,1000*frame_time/frames,1000*camera_time/paths,usage.ru_maxrss);
     return holes==54&&frames==216&&paths==153?0:1;
 }
+/* Read-only system status; unknown values are never presented as real readings. */
+static void status_read(char out[32]){
+    time_t t=time(NULL);struct tm tm;char clock[8]="--:--";
+    if(t!=(time_t)-1&&localtime_r(&t,&tm))strftime(clock,sizeof clock,"%H:%M",&tm);
+    int level=-1;FILE *f=fopen("/sys/class/power_supply/battery/capacity","r");
+    if(f){int n;if(fscanf(f,"%d",&n)==1&&n>=0&&n<=100)level=n;fclose(f);}
+    if(level>=0)snprintf(out,32,"%s  BAT %d%%",clock,level);
+    else snprintf(out,32,"%s  BAT --",clock);
+}
+static void status_draw(const char *s){
+    /* Render into a temporary original-size canvas, then fit only its top row band. */
+    static uint16_t panel[ORIGINAL_W*ORIGINAL_H];
+    memset(panel,0,sizeof panel);original_text(&art,panel,4,0,s,0);
+    for(unsigned y=0;y<19;y++)for(unsigned x=0;x<QW;x++)
+        land[y*QW+x]=panel[(y*240/281)*ORIGINAL_W+x*ORIGINAL_W/QW];
+}
 int main(int argc,char **argv){
     const char *assets=DEFAULT_ASSETS,*device=NULL,*volume=NULL;
     /* Q2 audio=1 cards receive the output device and volume as argv[1:2].
@@ -170,7 +186,7 @@ int main(int argc,char **argv){
     if(bind(input,(struct sockaddr*)&addr,sizeof addr)){perror("input socket (remove stale socket only if no instance is running)");goto done;}bound=1;
     struct sigaction sa={.sa_handler=halt};sigemptyset(&sa.sa_mask);sigaction(SIGTERM,&sa,NULL);sigaction(SIGINT,&sa,NULL);
     audio_start(assets,device,volume);menu.volume=(unsigned)audio_volume_percent();
-    double last=now(),transition_time=0;int dirty=1;rc=0;
+    double last=now(),transition_time=0,status_next=0;char status[32]={0};int dirty=1;rc=0;
     while(!stop){
         unsigned track=menu.round_active?3+u.course:(menu.page==M_COURSE?menu.choice:menu.course);
         audio_control(track,menu.profile.music,menu.profile.fx);
@@ -178,11 +194,13 @@ int main(int argc,char **argv){
         int active=transition||menu.page==M_PLAY;
         int moving=transition||(menu.page==M_PLAY&&(golf.mode==ROLL||golf.mode==POWER));
         uint32_t tick=current_tick();
+        if(menu.profile.status_display&&now()>=status_next){char fresh[32];status_read(fresh);status_next=now()+5;if(strcmp(fresh,status)){strcpy(status,fresh);dirty=1;}}
         if(dirty||moving||(active&&course_scene_changed(&course_assets,&placements,scene_tick,tick))){
             if(transition){unsigned step=(unsigned)fmin(CAMERA_STEPS,transition_time*30);
                 if(camera_frame_timed(&camera,step,course_data[0],course_sizes[0],course_data[1],course_sizes[1],&course_assets,&world_scene,tick,land)){rc=1;break;}
             }else if(menu.page!=M_PLAY)menu_draw(&menu,&menu_strings,&art,land);
             else if(draw_game(&u,tick)){rc=1;break;}
+            if(menu.profile.status_display)status_draw(status);
             if(can_pan){unsigned back=visible?0:QW;q2_blit(land,mem+(size_t)back*f.line_length/4,f.line_length/4);v.yoffset=back;if(ioctl(fb,FBIOPAN_DISPLAY,&v)==0)visible=back;else can_pan=0;}if(!can_pan)q2_blit(land,mem+(size_t)visible*f.line_length/4,f.line_length/4);dirty=0;}
         struct pollfd p={.fd=input,.events=POLLIN};int ready=poll(&p,1,moving?16:active?33:250);double t=now();if(active){double dt=t-last;if(dt>0.1)dt=0.1;if(dt<0)dt=0;scene_clock+=dt;if(transition){transition_time+=dt;if(transition_time>=(CAMERA_STEPS+1)/30.0){transition=0;if(setup_session(assets,&u)){rc=1;break;}}}
             else golf_tick(&golf,dt);
