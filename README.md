@@ -184,3 +184,7 @@ See [Phase 13E notes](docs/phase13e.md). Restores the original translucent golfe
 The original manual lists Volume on both the main and pause menus. Those entries were previously disabled. They now open a dedicated wheel-controlled page with a percentage meter. The setting adjusts Mini Golf's ALSA output gain using the same Q2 soft-volume curve; Q2 Pod remains the owner of system volume and its live volume messages continue to update the app. The menu value starts from the volume grant passed at launch and is session-scoped. This does not claim to change the firmware's global volume.
 
 Host regression tests cover both menu entry points, wheel adjustment, return navigation, gain clamping, the Q2 volume curve and synchronization with incoming volume messages. MIPS packaging and physical Q2 rendering remain subject to the current CI/device checks.
+
+## Phase 14B — clickwheel menu focus restoration
+
+Returning from Volume, Options, Help, scorecard, course selection and cancelled confirmations now restores the originating row rather than jumping to row zero. New confirmation pages retain their existing default No selection. Help scrolling and partial wheel input reset on page changes. Regression coverage is in `tests/test_menu.c`; run `make test`. This is a usability refinement, not a verified reconstruction of original iPod menu behavior. Physical Q2 validation remains outstanding.
