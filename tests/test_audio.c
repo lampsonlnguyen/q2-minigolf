@@ -26,7 +26,8 @@ static void synthetic(void){
     snprintf(p,sizeof p,"%s/audio-cues.txt",root);FILE *map=fopen(p,"w");assert(map);fputs("-1 -1 0 -1\n-1 -1 -1 -1\n-1 -1 -1 -1\n",map);fclose(map);
     assert(audio_mix_init(&m,root));audio_mix_control(&m,3,0,1,4);audio_mix_block(&m,b);assert(b[0]==3000&&b[1]==-3000&&b[4]==0);audio_mix_close(&m);
     assert(audio_gain("h100")==65536&&audio_gain("100")==65536&&audio_gain("0")==0&&audio_gain("50")==6553&&audio_gain("101")<0&&audio_gain("h")<0);
-    assert(!audio_start(root,"-",NULL));assert(audio_start(root,"null","50"));struct timespec t={0,30000000};nanosleep(&t,NULL);audio_control(3,1,1);audio_play(1);audio_volume("v 50 50");audio_stop();audio_stop();
+    audio_set_volume_percent(25);assert(audio_volume_percent()==25);audio_set_volume_percent(120);assert(audio_volume_percent()==100);audio_set_volume_percent(-5);assert(audio_volume_percent()==0);audio_set_volume_percent(50);
+    assert(!audio_start(root,"-",NULL));assert(audio_start(root,"null","50"));assert(audio_volume_percent()==50);struct timespec t={0,30000000};nanosleep(&t,NULL);audio_control(3,1,1);audio_play(1);audio_volume("v 50 75");assert(audio_volume_percent()==75);audio_set_volume_percent(60);assert(audio_volume_percent()==60);audio_stop();audio_stop();
     assert(!unlink(p));const char *names[]={"audio/c00bank/0.pcm","audio/a0.pcm","audio/m0.pcm","audio/c00bank","audio"};for(unsigned i=0;i<5;i++){snprintf(p,sizeof p,"%s/%s",root,names[i]);assert(!(i<3?unlink(p):rmdir(p)));}assert(!rmdir(root));
 }
 static void original(const char *root){AudioMix m;int16_t b[2*AUDIO_BLOCK];assert(audio_mix_init(&m,root));unsigned streams=0;
