@@ -35,7 +35,7 @@ def check(path):
                 assert not perm & 1
         assert loaders == [b"/lib/ld-linux-mipsn8.so.1\0"], loaders
         manifest = dict(line.split("=", 1) for line in z.read(ROOT + "q2app").decode().splitlines())
-        assert manifest == {"name": "Mini Golf", "game": "1", "audio": "1"}
+        assert manifest == {"name": "Mini Golf", "game": "1", "audio": "2"}
         for name, dim in (("icon.png", 52), ("icon-40.png", 40), ("pane.png", 96)):
             png = z.read(ROOT + name)
             assert png[:16] == b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR"
