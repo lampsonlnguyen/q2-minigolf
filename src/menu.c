@@ -152,12 +152,14 @@ static int unavailable(const Menu *m,unsigned i){switch(m->page){case M_MAIN:ret
 static unsigned confirm_text(const Menu *m){switch(m->page){case M_CONFIRM_EXIT:return 60;case M_CONFIRM_NEW:return 70;case M_CONFIRM_RESET:return 48;case M_CONFIRM_SAVE:return m->save_exit?61:93;case M_CONFIRM_ABANDON:return 96;default:return 0;}}
 static void score_draw(const Menu *m,const MenuText *t,const OriginalArt *a,uint16_t *f){
     const GolfRound *r=&m->profile.round;char b[40];int pass=r->mode==ROUND_PASS;
+    box(f,160,43,1,159,0x4208);box(f,24,59,272,1,0x4208);
     for(unsigned side=0;side<2;side++){int x=24+144*(int)side;line(a,f,x,43,"H");line(a,f,x+30,43,"PAR");line(a,f,x+74,43,pass?"P1":"ST");if(pass)line(a,f,x+108,43,"P2");
         for(unsigned j=0;j<9;j++){unsigned i=side*9+j;char c[8]="-",d[8]="-",p[8]="-";if(r->pars[i])snprintf(p,sizeof p,"%u",r->pars[i]);else if(r->valid&&r->hole==i&&m->current_par<=99&&m->current_par)snprintf(p,sizeof p,"%u",m->current_par);
             for(unsigned k=0;k<(pass?2u:1u);k++){unsigned n=r->scores[k][i];if(r->valid&&r->has_shot&&r->hole==i&&r->turn==k)n=r->shot.strokes;if(n&&n<=10)snprintf(k?d:c,8,"%u",n);}
-            int y=62+16*(int)j;snprintf(b,sizeof b,"%02u",i+1);line(a,f,x,y,b);line(a,f,x+30,y,p);line(a,f,x+74,y,c);if(pass)line(a,f,x+108,y,d);
+            int y=62+16*(int)j;if(m->page==M_SCORE&&r->valid&&r->hole==i)box(f,x-3,y-1,132,16,0x4368);snprintf(b,sizeof b,"%02u",i+1);line(a,f,x,y,b);line(a,f,x+30,y,p);line(a,f,x+74,y,c);if(pass)line(a,f,x+108,y,d);
         }}
     unsigned total1=round_total(r,0),total2=round_total(r,1);if(r->valid&&r->has_shot){if(r->turn)total2+=r->shot.strokes;else total1+=r->shot.strokes;}
+    box(f,24,205,272,1,0x4208);
     if(pass)snprintf(b,sizeof b,"%s %u / %u",t->s[33],total1,total2);else snprintf(b,sizeof b,"%s %u",t->s[33],total1);line(a,f,24,209,b);
 }
 void menu_draw(const Menu *m,const MenuText *t,const OriginalArt *a,uint16_t *land){
