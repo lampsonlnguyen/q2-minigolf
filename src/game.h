@@ -10,4 +10,6 @@ void golf_wheel(Golf *g,int steps);
 void golf_select(Golf *g);
 void golf_menu(Golf *g);
 void golf_tick(Golf *g,double dt);
+/* Advance shared scene time at each physics substep; optional clock. */
+void golf_tick_clock(Golf *g,double dt,double *clock);
 #endif
