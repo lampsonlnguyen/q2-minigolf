@@ -21,6 +21,9 @@ typedef struct { unsigned count; CourseObject objects[COURSE_OBJECT_LIMIT]; Cour
 #define COURSE_ANIMATION_HZ 60u
 typedef struct { int32_t corners[8], x, y; int16_t rotation; uint16_t animation; uint32_t flags; } CoursePlacement;
 typedef struct { unsigned count; CoursePlacement items[COURSE_SCENE_LIMIT]; } CoursePlacements;
+/* Transform placement-local artwork coordinates to course geometry coordinates.
+ * This is a spatial mapping only, not a declaration of solidity. */
+int course_placement_point(const CoursePlacement *p,const CourseHole *h,double x,double y,double *gx,double *gy);
 int course_placements(CoursePlacements *out,const CourseArt *a,const uint8_t *d,size_t dn,const uint8_t *ix,size_t in,unsigned hole);
 /* Build a deduplicated world scene preserving all observed per-hole order constraints. */
 int course_world_scene(CoursePlacements *out,const CourseArt *a,const uint8_t *d,size_t dn,const uint8_t *ix,size_t in);
