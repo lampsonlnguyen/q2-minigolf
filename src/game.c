@@ -65,7 +65,7 @@ static void finish_shot(Golf *g,int reset){
     if(reset){g->audio_events|=GOLF_HAZARD;g->x=g->shot_x;g->y=g->shot_y;}
     g->mode=g->strokes>=10?FINISHED:AIM;
 }
-static void advance(Golf *g,double dt){
+static void advance(Golf *g,double dt,double time){
     /* Bound collision iterations, but consume the remaining time after a hit.
        Group 1 is not used: its reflected/offset pairs are not proven walls. */
     for(unsigned iter=0;iter<4&&dt>EPS;iter++){
@@ -85,6 +85,14 @@ static void advance(Golf *g,double dt){
                 }
             }
             moving_wall_hit(&hit,g->x,g->y,dx,dy,a,b,0,0,dt);
+        }
+        if(g->barriers)for(unsigned i=0;i<g->barrier_count&&i<256;i++){
+            GolfBarrier b;
+            if(g->barriers(g->barrier_context,i,time,&b)!=1)continue;
+            if(!isfinite(b.ax)||!isfinite(b.ay)||!isfinite(b.bx)||!isfinite(b.by)||
+               !isfinite(b.vx)||!isfinite(b.vy))continue;
+            moving_wall_hit(&hit,g->x,g->y,dx,dy,
+                (CurvePoint){b.ax,b.ay},(CurvePoint){b.bx,b.by},b.vx,b.vy,dt);
         }
         double t=fmin(1,hit.t);
         /* Water is a directed region, not a reflecting wall. Sweep the
@@ -119,7 +127,7 @@ static void advance(Golf *g,double dt){
         double dot=vx*hit.nx+vy*hit.ny;
         g->vx=hit.ux+(vx-2*dot*hit.nx)*REBOUND;
         g->vy=hit.uy+(vy-2*dot*hit.ny)*REBOUND;
-        g->x+=hit.nx*EPS*8;g->y+=hit.ny*EPS*8;dt*=1-t;
+        g->x+=hit.nx*EPS*8;g->y+=hit.ny*EPS*8;time+=dt*t;dt*=1-t;
     }
 }
 void golf_tick_clock(Golf *g,double dt,double *clock){
@@ -133,7 +141,7 @@ void golf_tick_clock(Golf *g,double dt,double *clock){
         double ax=0,ay=0;
         course_slope(course_surface(g->hole,g->x,g->y),&ax,&ay);
         g->vx+=ax*step;g->vy+=ay*step;
-        advance(g,step);
+        advance(g,step,clock?*clock-step:g->roll_time-step);
         if(g->mode==ROLL){double drag=exp(-DRAG*step);g->vx*=drag;g->vy*=drag;double speed=hypot(g->vx,g->vy);
             if(g->hole&&(g->x<0||g->x>256||g->y<0||g->y>256))finish_shot(g,1);
             else if(g->roll_time>15)finish_shot(g,0);
