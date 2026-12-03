@@ -3,6 +3,24 @@
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
+static int moving_test_provider(void *ctx,unsigned index,double time,GolfBarrier *out){
+    (void)ctx;
+    if(index)return 0;
+    double x=13-400*time;
+    *out=(GolfBarrier){x,0,x,40,-400,0};
+    return 1;
+}
+static void moving_barrier_physics(void){
+    Golf g;golf_init(&g,10,20);g.mode=ROLL;g.vx=10;
+    g.barriers=moving_test_provider;g.barrier_count=1;
+    double clock=0;
+    golf_tick_clock(&g,.005,&clock);
+    assert(g.vx< -400&&(g.audio_events&GOLF_BOUNCE));
+    assert(fabs(clock-.005)<1e-9);
+    golf_init(&g,10,20);g.mode=ROLL;g.vx=10;
+    clock=0;golf_tick_clock(&g,.005,&clock);
+    assert(g.vx>0&&!(g.audio_events&GOLF_BOUNCE));
+}
 static void physics(void){
     static CourseHole h;h.has_playfield=1;h.tee_x=10;h.tee_y=20;h.tee_min_x=8;h.tee_max_x=12;h.cup=(CoursePoint){100,100};
     h.vertex_count=2;h.vertices[0]=(CoursePoint){20,0};h.vertices[1]=(CoursePoint){20,40};h.edge_count[0]=1;h.edges[0][0]=(CourseEdge){0,1,0,0x203,0x800};
@@ -178,4 +196,5 @@ static void original_shots(const char *root){
     assert(slope_holes==50&&codes==0xffffffu);
     printf("%u original-hole shot traces terminated across 54 holes; 24 slope codes in %u holes\n",shots,slope_holes);
 }
-int main(int argc,char **argv){physics();collision_and_hazards();slope_physics();water_physics();transport_physics();putting_contact();if(argc>1)original_shots(argv[1]);Golf g;golf_init(&g,0,0);golf_select(&g);assert(g.mode==AIM);golf_wheel(&g,2);assert(g.angle>0);golf_select(&g);for(int i=0;i<5;i++)golf_tick(&g,.1);assert(g.power>.49&&g.power<.51);golf_menu(&g);assert(g.mode==AIM);golf_select(&g);golf_tick(&g,.1);golf_select(&g);assert(g.mode==ROLL&&g.strokes==1);golf_menu(&g);assert(g.mode==PAUSED);golf_select(&g);for(int i=0;i<100;i++)golf_tick(&g,.1);assert(g.mode==AIM);return 0;}
+int main(int argc,char **argv){
+    moving_barrier_physics();physics();collision_and_hazards();slope_physics();water_physics();transport_physics();putting_contact();if(argc>1)original_shots(argv[1]);Golf g;golf_init(&g,0,0);golf_select(&g);assert(g.mode==AIM);golf_wheel(&g,2);assert(g.angle>0);golf_select(&g);for(int i=0;i<5;i++)golf_tick(&g,.1);assert(g.power>.49&&g.power<.51);golf_menu(&g);assert(g.mode==AIM);golf_select(&g);golf_tick(&g,.1);golf_select(&g);assert(g.mode==ROLL&&g.strokes==1);golf_menu(&g);assert(g.mode==PAUSED);golf_select(&g);for(int i=0;i<100;i++)golf_tick(&g,.1);assert(g.mode==AIM);return 0;}
