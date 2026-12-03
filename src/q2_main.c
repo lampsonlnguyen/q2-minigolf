@@ -253,7 +253,8 @@ int main(int argc,char **argv){
             else if(draw_game(&u,tick)){rc=1;break;}
             if(menu.profile.status_display)status_draw(status);
             if(can_pan){unsigned back=visible?0:QW;q2_blit(land,mem+(size_t)back*f.line_length/4,f.line_length/4);v.yoffset=back;if(ioctl(fb,FBIOPAN_DISPLAY,&v)==0)visible=back;else can_pan=0;}if(!can_pan)q2_blit(land,mem+(size_t)visible*f.line_length/4,f.line_length/4);dirty=0;}
-        struct pollfd p={.fd=input,.events=POLLIN};int ready=poll(&p,1,moving?16:active?33:250);double t=now();if(active){double dt=t-last;if(dt>0.1)dt=0.1;if(dt<0)dt=0;scene_clock+=dt;if(transition){transition_time+=dt;if(transition_time>=(CAMERA_STEPS+1)/30.0){transition=0;if(setup_session(assets,&u)){rc=1;break;}}}
+        struct pollfd p={.fd=input,.events=POLLIN};int ready=poll(&p,1,moving?16:active?33:250);double t=now();if(active){double dt=t-last;if(dt>0.1)dt=0.1;if(dt<0)dt=0;/* Advance presentation on the same accelerated time base as rolling physics. */
+            scene_clock+=dt*((!transition&&golf.mode==ROLL&&golf.fast)?4.0:1.0);if(transition){transition_time+=dt;if(transition_time>=(CAMERA_STEPS+1)/30.0){transition=0;if(setup_session(assets,&u)){rc=1;break;}}}
             else golf_tick(&golf,dt);
             if(moving)dirty=1;}last=t;
         if(ready<0){if(errno==EINTR)continue;rc=1;break;}if(p.revents&(POLLERR|POLLHUP|POLLNVAL)){rc=1;break;}
