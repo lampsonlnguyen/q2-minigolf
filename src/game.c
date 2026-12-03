@@ -20,10 +20,10 @@ void golf_wheel(Golf *g,int steps){if(g->mode==AIM)g->angle=remainder(g->angle+s
 void golf_select(Golf *g){switch(g->mode){case PLACE:g->mode=AIM;break;case AIM:g->mode=POWER;g->phase=g->power=0;break;case POWER:g->audio_events|=GOLF_PUTT;g->strokes++;g->shot_x=g->x;g->shot_y=g->y;g->roll_time=0;g->fast=0;g->vx=cos(g->angle)*g->power*360;g->vy=sin(g->angle)*g->power*360;g->mode=ROLL;break;case ROLL:g->fast=1;break;case PAUSED:g->mode=g->previous;break;default:break;}}
 void golf_menu(Golf *g){switch(g->mode){case POWER:g->mode=AIM;break;case AIM:if(!g->strokes)g->mode=PLACE;else{g->previous=AIM;g->mode=PAUSED;}break;case PAUSED:g->mode=g->previous;break;case FINISHED:break;default:g->previous=g->mode;g->mode=PAUSED;break;}}
 
-typedef struct {double t,nx,ny;} Hit;
+typedef struct {double t,nx,ny,ux,uy;} Hit;
 static void candidate(Hit *hit,double t,double nx,double ny,double dx,double dy){
     if(t>=-EPS&&t<=1&&t<hit->t&&dx*nx+dy*ny< -EPS)
-        *hit=(Hit){fmax(0,t),nx,ny};
+        *hit=(Hit){fmax(0,t),nx,ny,0,0};
 }
 /* Sweep a circle against the segment body and its two round endpoints. */
 static void wall_hit(Hit *hit,double x,double y,double dx,double dy,CurvePoint a,CurvePoint b){
@@ -47,6 +47,13 @@ static void wall_hit(Hit *hit,double x,double y,double dx,double dy,CurvePoint a
         candidate(hit,t,nx,ny,dx,dy);
     }
 }
+/* Translation-only sweep in the barrier's reference frame. */
+static void moving_wall_hit(Hit *hit,double x,double y,double dx,double dy,
+    CurvePoint a,CurvePoint b,double ux,double uy,double dt){
+    Hit local={hit->t,0,0,0,0};
+    wall_hit(&local,x,y,dx-ux*dt,dy-uy*dt,a,b);
+    if(local.t<hit->t){local.ux=ux;local.uy=uy;*hit=local;}
+}
 static int cup_cross(Golf *g,double dx,double dy){
     if(!g->hole||hypot(g->vx,g->vy)>=CUP_SPEED)return 0;
     double px=g->hole->cup.x-g->x,py=g->hole->cup.y-g->y,dd=dx*dx+dy*dy;
@@ -62,7 +69,7 @@ static void advance(Golf *g,double dt){
     /* Bound collision iterations, but consume the remaining time after a hit.
        Group 1 is not used: its reflected/offset pairs are not proven walls. */
     for(unsigned iter=0;iter<4&&dt>EPS;iter++){
-        double dx=g->vx*dt,dy=g->vy*dt;Hit hit={2,0,0};
+        double dx=g->vx*dt,dy=g->vy*dt;Hit hit={2,0,0,0,0};
         int before=g->hole?course_surface(g->hole,g->x,g->y):-1;
         if(g->hole)for(size_t i=0;i<g->hole->edge_count[0];i++){
             CourseEdge e=g->hole->edges[0][i];if(!course_wall(&e))continue;
@@ -77,7 +84,7 @@ static void advance(Golf *g,double dt){
                     continue;
                 }
             }
-            wall_hit(&hit,g->x,g->y,dx,dy,a,b);
+            moving_wall_hit(&hit,g->x,g->y,dx,dy,a,b,0,0,dt);
         }
         double t=fmin(1,hit.t);
         /* Water is a directed region, not a reflecting wall. Sweep the
@@ -108,8 +115,10 @@ static void advance(Golf *g,double dt){
         if(g->hole&&before>1&&course_surface(g->hole,g->x,g->y)==1){finish_shot(g,1);return;}
         if(hit.t>1)return;
         g->audio_events|=GOLF_BOUNCE;
-        double dot=g->vx*hit.nx+g->vy*hit.ny;
-        g->vx=(g->vx-2*dot*hit.nx)*REBOUND;g->vy=(g->vy-2*dot*hit.ny)*REBOUND;
+        double vx=g->vx-hit.ux,vy=g->vy-hit.uy;
+        double dot=vx*hit.nx+vy*hit.ny;
+        g->vx=hit.ux+(vx-2*dot*hit.nx)*REBOUND;
+        g->vy=hit.uy+(vy-2*dot*hit.ny)*REBOUND;
         g->x+=hit.nx*EPS*8;g->y+=hit.ny*EPS*8;dt*=1-t;
     }
 }
