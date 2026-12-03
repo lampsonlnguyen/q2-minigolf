@@ -176,3 +176,14 @@ int course_scene(const CourseArt *a,const CoursePlacements *p,const CourseHole *
 int course_scene_timed(const CourseArt *a,const CoursePlacements *p,const CourseHole *h,uint32_t tick,uint16_t *frame){
     return draw_scene(a,p,h,tick,1,frame);
 }
+
+int course_placement_point(const CoursePlacement *p,const CourseHole *h,double x,double y,double *gx,double *gy){
+    if(!p||!h||!gx||!gy||!isfinite(x)||!isfinite(y))return -1;
+    const double rad=0.017453292519943295;
+    double hc=cos(h->rotation*rad),hs=sin(h->rotation*rad);
+    double wx=p->x/65536.0-h->world_x,wy=p->y/65536.0-h->world_y;
+    double angle=(p->rotation-h->rotation)*rad,c=cos(angle),s=sin(angle);
+    *gx=128+hc*wx+hs*wy+c*x-s*y;
+    *gy=128-hs*wx+hc*wy+s*x+c*y;
+    return isfinite(*gx)&&isfinite(*gy)?0:-1;
+}
