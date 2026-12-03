@@ -1,5 +1,10 @@
 #include "game.h"
 #include <math.h>
+#include "curve.h"
+/* Opt-in until original scale and region geometry are validated. */
+#ifndef GOLF_EXPERIMENTAL_CURVES
+#define GOLF_EXPERIMENTAL_CURVES 0
+#endif
 
 /* These values remain tuning defaults, not recovered iPod constants. */
 #define BALL_RADIUS 2.0
@@ -21,7 +26,7 @@ static void candidate(Hit *hit,double t,double nx,double ny,double dx,double dy)
         *hit=(Hit){fmax(0,t),nx,ny};
 }
 /* Sweep a circle against the segment body and its two round endpoints. */
-static void wall_hit(Hit *hit,double x,double y,double dx,double dy,CoursePoint a,CoursePoint b){
+static void wall_hit(Hit *hit,double x,double y,double dx,double dy,CurvePoint a,CurvePoint b){
     double sx=b.x-a.x,sy=b.y-a.y,len=hypot(sx,sy);
     if(len>EPS){
         sx/=len;sy/=len;double nx=-sy,ny=sx;
@@ -33,7 +38,7 @@ static void wall_hit(Hit *hit,double x,double y,double dx,double dy,CoursePoint 
         }
     }
     double aa=dx*dx+dy*dy;if(aa<EPS*EPS)return;
-    CoursePoint ends[]={a,b};
+    CurvePoint ends[]={a,b};
     for(unsigned i=0;i<2;i++){
         double px=x-ends[i].x,py=y-ends[i].y,bb=px*dx+py*dy;
         double cc=px*px+py*py-BALL_RADIUS*BALL_RADIUS,disc=bb*bb-aa*cc;
@@ -61,7 +66,18 @@ static void advance(Golf *g,double dt){
         int before=g->hole?course_surface(g->hole,g->x,g->y):-1;
         if(g->hole)for(size_t i=0;i<g->hole->edge_count[0];i++){
             CourseEdge e=g->hole->edges[0][i];if(!course_wall(&e))continue;
-            wall_hit(&hit,g->x,g->y,dx,dy,g->hole->vertices[e.a],g->hole->vertices[e.b]);
+            CoursePoint va=g->hole->vertices[e.a],vb=g->hole->vertices[e.b];
+            CurvePoint a={va.x,va.y},b={vb.x,vb.y};
+            if(GOLF_EXPERIMENTAL_CURVES&&e.property){
+                CurvePoint points[128];
+                size_t n=curve_flatten(a,b,e.property,1.0,.25,points,128);
+                if(n>=2){
+                    for(size_t j=1;j<n;j++)
+                        wall_hit(&hit,g->x,g->y,dx,dy,points[j-1],points[j]);
+                    continue;
+                }
+            }
+            wall_hit(&hit,g->x,g->y,dx,dy,a,b);
         }
         double t=fmin(1,hit.t);
         /* Water is a directed region, not a reflecting wall. Sweep the
