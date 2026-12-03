@@ -113,12 +113,14 @@ static void advance(Golf *g,double dt){
         g->x+=hit.nx*EPS*8;g->y+=hit.ny*EPS*8;dt*=1-t;
     }
 }
-void golf_tick(Golf *g,double dt){
+void golf_tick_clock(Golf *g,double dt,double *clock){
     if(!isfinite(dt)||dt<=0||dt>0.1)return;
+    if(g->mode!=ROLL&&clock)*clock+=dt;
     if(g->mode==POWER){g->phase=fmod(g->phase+dt,2);g->power=1-fabs(1-g->phase);return;}
     if(g->mode!=ROLL)return;
-    double remaining=dt*(g->fast?4:1);
-    while(remaining>1e-9&&g->mode==ROLL){double step=fmin(remaining,0.005);remaining-=step;g->roll_time+=step;
+    double rate=g->fast?4:1;
+    double remaining=dt*rate;
+    while(remaining>1e-9&&g->mode==ROLL){double step=fmin(remaining,0.005);remaining-=step;g->roll_time+=step;if(clock)*clock+=step;
         double ax=0,ay=0;
         course_slope(course_surface(g->hole,g->x,g->y),&ax,&ay);
         g->vx+=ax*step;g->vy+=ay*step;
@@ -130,4 +132,6 @@ void golf_tick(Golf *g,double dt){
         }
         if(g->mode!=ROLL)g->vx=g->vy=0;
     }
+    if(clock&&remaining>0)*clock+=remaining/rate;
 }
+void golf_tick(Golf *g,double dt){golf_tick_clock(g,dt,NULL);}
