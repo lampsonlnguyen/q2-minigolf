@@ -3,9 +3,10 @@
 #include "course.h"
 typedef enum { PLACE, AIM, POWER, ROLL, PAUSED, FINISHED } GolfMode;
 enum { GOLF_PUTT=1, GOLF_BOUNCE=2, GOLF_CUP=4, GOLF_HAZARD=8 };
-/* Provider returns one translating segment at the requested simulation time.
+/* Provider returns one rigid segment at the requested simulation time.
+ * vx/vy are midpoint velocity; omega is radians per second.
  * Return 1 for a verified solid segment, 0 for inactive. */
-typedef struct { double ax,ay,bx,by,vx,vy; } GolfBarrier;
+typedef struct { double ax,ay,bx,by,vx,vy; double omega; } GolfBarrier;
 typedef int (*GolfBarrierProvider)(void *context,unsigned index,double time,GolfBarrier *out);
 typedef struct { GolfMode mode, previous; double angle, power, phase, x,y,vx,vy,shot_x,shot_y,roll_time; unsigned strokes, sunk, fast, audio_events; const CourseHole *hole; GolfBarrierProvider barriers; void *barrier_context; unsigned barrier_count; } Golf;
 void golf_init(Golf *g,double x,double y);
