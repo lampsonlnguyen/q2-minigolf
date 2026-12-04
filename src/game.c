@@ -106,8 +106,11 @@ static void advance(Golf *g,double dt,double time){
             g->x=tx;g->y=ty;
             /* Provisional: tunnels release at rest, relative passages
                preserve momentum. Do not add a stroke or infer a sound. */
-            if(transport==1)g->vx=g->vy=0;
-            return;
+            if(transport==1){g->vx=g->vy=0;return;}
+            /* Relative passages preserve both momentum and the unused
+               substep. The outer iteration cap also bounds portal loops. */
+            time+=dt*entry;dt*=1-entry;
+            continue;
         }
         if(water<=t&&water<hit.t){
             /* Give water precedence on an exact tie with cup capture;
