@@ -131,7 +131,7 @@ static void advance(Golf *g,double dt,double time){
     }
 }
 void golf_tick_clock(Golf *g,double dt,double *clock){
-    if(!isfinite(dt)||dt<=0||dt>0.1)return;
+    if(!isfinite(dt)||dt<=0||dt>0.1||g->mode==PAUSED)return;
     if(g->mode!=ROLL&&clock)*clock+=dt;
     if(g->mode==POWER){g->phase=fmod(g->phase+dt,2);g->power=1-fabs(1-g->phase);return;}
     if(g->mode!=ROLL)return;
