@@ -93,7 +93,7 @@ static void advance(Golf *g,double dt,double time){
             moving_wall_hit(&hit,g->x,g->y,dx,dy,a,b,0,0,dt);
         }
         if(g->barriers)for(unsigned i=0;i<g->barrier_count&&i<256;i++){
-            GolfBarrier b;
+            GolfBarrier b={0};
             if(g->barriers(g->barrier_context,i,time,&b)!=1)continue;
             if(!isfinite(b.ax)||!isfinite(b.ay)||!isfinite(b.bx)||!isfinite(b.by)||
                !isfinite(b.vx)||!isfinite(b.vy))continue;
@@ -152,7 +152,7 @@ void golf_tick_clock(Golf *g,double dt,double *clock){
             double step=fmin(dt-elapsed,.005);
             Hit hit={2,0,0,0,0};
             for(unsigned i=0;i<g->barrier_count&&i<256;i++){
-                GolfBarrier b;
+                GolfBarrier b={0};
                 if(g->barriers(g->barrier_context,i,time+elapsed,&b)!=1)continue;
                 if(!isfinite(b.ax)||!isfinite(b.ay)||!isfinite(b.bx)||!isfinite(b.by)||
                    !isfinite(b.vx)||!isfinite(b.vy))continue;
