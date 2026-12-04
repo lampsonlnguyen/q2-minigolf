@@ -57,8 +57,17 @@ static void moving_wall_hit(Hit *hit,double x,double y,double dx,double dy,
 /* Shared provider collision path for rolling and resting balls. */
 static void barrier_hit(Hit *hit,double x,double y,double dx,double dy,
     const GolfBarrier *b,double dt){
+    if(!isfinite(b->omega))return;
+    double sx=b->bx-b->ax,sy=b->by-b->ay;
+    double len2=sx*sx+sy*sy;
+    double u=len2>EPS?fmax(0,fmin(1,((x-b->ax)*sx+(y-b->ay)*sy)/len2)):.5;
+    /* Local tangent velocity at the nearest point, frozen over the
+       bounded 5 ms physics interval. This is a first-order sweep. */
+    double ux=b->vx-b->omega*(u-.5)*sy;
+    double uy=b->vy+b->omega*(u-.5)*sx;
+    if(!isfinite(ux)||!isfinite(uy))return;
     moving_wall_hit(hit,x,y,dx,dy,(CurvePoint){b->ax,b->ay},
-        (CurvePoint){b->bx,b->by},b->vx,b->vy,dt);
+        (CurvePoint){b->bx,b->by},ux,uy,dt);
 }
 static int cup_cross(Golf *g,double dx,double dy){
     if(!g->hole||hypot(g->vx,g->vy)>=CUP_SPEED)return 0;
