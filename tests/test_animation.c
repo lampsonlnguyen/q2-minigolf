@@ -3,7 +3,22 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <math.h>
 
+static void placement_test(void){
+    CourseHole h={0};CoursePlacement p={0};
+    double x,y;
+    p.x=10*65536;p.y=20*65536;
+    assert(!course_placement_point(&p,&h,3,4,&x,&y));
+    assert(fabs(x-141)<1e-8&&fabs(y-152)<1e-8);
+    p.rotation=90;
+    assert(!course_placement_point(&p,&h,3,4,&x,&y));
+    assert(fabs(x-134)<1e-8&&fabs(y-151)<1e-8);
+    h.rotation=90;
+    assert(!course_placement_point(&p,&h,3,4,&x,&y));
+    assert(fabs(x-151)<1e-8&&fabs(y-122)<1e-8);
+    assert(course_placement_point(&p,&h,NAN,0,&x,&y));
+}
 static void clock_test(void){
     CourseAnimation a={.metadata={2,4,0,-1},.count=4,.frames={0,1,2,1}};
     assert(course_timed_step(&a,0)==0);
@@ -71,4 +86,4 @@ static void original(const char *root){
     assert(objects==406&&placements==1935&&renders==1134&&camera_renders==357&&changes>0);
     printf("%u distinct objects; %u ordered placements; %u animated frames (%u visibly changed); %u full-world camera frames\n",objects,placements,renders,changes,camera_renders);
 }
-int main(int argc,char **argv){clock_test();if(argc>1)original(argv[1]);puts("Animation clock and scene checks passed");return 0;}
+int main(int argc,char **argv){placement_test();clock_test();if(argc>1)original(argv[1]);puts("Animation clock and scene checks passed");return 0;}
