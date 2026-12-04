@@ -17,6 +17,12 @@ static void moving_barrier_physics(void){
     golf_tick_clock(&g,.005,&clock);
     assert(g.vx< -400&&(g.audio_events&GOLF_BOUNCE));
     assert(fabs(clock-.005)<1e-9);
+    /* A moving barrier must also strike a ball with zero initial velocity. */
+    golf_init(&g,10,20);g.mode=ROLL;
+    g.barriers=moving_test_provider;g.barrier_count=1;
+    clock=0;golf_tick_clock(&g,.005,&clock);
+    assert(g.mode==ROLL&&g.vx< -400&&(g.audio_events&GOLF_BOUNCE));
+    assert(g.x<10&&fabs(clock-.005)<1e-9);
     golf_init(&g,10,20);g.mode=ROLL;g.vx=10;
     clock=0;golf_tick_clock(&g,.005,&clock);
     assert(g.vx>0&&!(g.audio_events&GOLF_BOUNCE));
