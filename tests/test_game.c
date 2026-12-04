@@ -140,6 +140,11 @@ static void water_physics(void){
     h.edges[0][4]=(CourseEdge){4,5,0,0x203,0x800};h.edge_count[0]=5;
     golf_init_hole(&g,&h);g.mode=ROLL;g.vx=360;g.shot_x=10;g.shot_y=20;g.strokes=1;
     golf_tick(&g,.025);assert(g.vx<0&&(g.audio_events&GOLF_BOUNCE)&&!(g.audio_events&GOLF_HAZARD));
+    /* A one-unit exterior gap must also reset a fast shot. */
+    h.edge_count[0]=4;h.vertex_count=4;
+    for(unsigned i=0;i<4;i++)h.edges[0][i].material=0x301;
+    golf_init_hole(&g,&h);g.mode=ROLL;g.vx=360;g.shot_x=10;g.shot_y=20;g.strokes=1;
+    golf_tick(&g,.1);assert(g.mode==AIM&&g.x==10&&(g.audio_events&GOLF_HAZARD));
     assert(course_trigger_index(0x30)==0&&course_trigger_index(0x33)==3&&course_trigger_index(0x3f)==15);
     assert(course_trigger_index(0x2f)==-1&&course_trigger_index(0x40)==-1);
 }
