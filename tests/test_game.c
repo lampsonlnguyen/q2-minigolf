@@ -27,6 +27,31 @@ static void moving_barrier_physics(void){
     clock=0;golf_tick_clock(&g,.005,&clock);
     assert(g.vx>0&&!(g.audio_events&GOLF_BOUNCE));
 }
+static int rotating_test_provider(void *ctx,unsigned index,double time,GolfBarrier *out){
+    if(index)return 0;
+    double w=*(double *)ctx,c=cos(w*time),s=sin(w*time);
+    *out=(GolfBarrier){20+20*s,20-20*c,20-20*s,20+20*c,0,0,w};
+    return 1;
+}
+static void rotating_barrier_test(void){
+    double w=20,clock=0;
+    Golf g;golf_init(&g,17,35);g.mode=AIM;g.strokes=1;
+    g.barriers=rotating_test_provider;g.barrier_context=&w;g.barrier_count=1;
+    golf_tick_clock(&g,.005,&clock);
+    assert(g.mode==ROLL&&g.vx< -300&&g.strokes==1);
+    assert(g.audio_events&GOLF_BOUNCE);
+    assert(fabs(clock-.005)<1e-9);
+    w=-20;clock=0;
+    golf_init(&g,17,35);g.mode=AIM;g.strokes=1;
+    g.barriers=rotating_test_provider;g.barrier_context=&w;g.barrier_count=1;
+    golf_tick_clock(&g,.005,&clock);
+    assert(g.mode==AIM&&g.x==17&&!g.audio_events);
+    w=20;clock=0;
+    golf_init(&g,23,5);g.mode=ROLL;g.strokes=1;
+    g.barriers=rotating_test_provider;g.barrier_context=&w;g.barrier_count=1;
+    golf_tick_clock(&g,.005,&clock);
+    assert(g.mode==ROLL&&g.vx>300&&(g.audio_events&GOLF_BOUNCE));
+}
 static void resting_barrier_test(void){
     Golf g;double clock=0;
     golf_init(&g,10,20);g.mode=AIM;g.strokes=1;
@@ -243,4 +268,5 @@ static void original_shots(const char *root){
 int main(int argc,char **argv){
     moving_barrier_physics();
     resting_barrier_test();
+    rotating_barrier_test();
     shared_clock_test();physics();collision_and_hazards();slope_physics();water_physics();transport_physics();putting_contact();if(argc>1)original_shots(argv[1]);Golf g;golf_init(&g,0,0);golf_select(&g);assert(g.mode==AIM);golf_wheel(&g,2);assert(g.angle>0);golf_select(&g);for(int i=0;i<5;i++)golf_tick(&g,.1);assert(g.power>.49&&g.power<.51);golf_menu(&g);assert(g.mode==AIM);golf_select(&g);golf_tick(&g,.1);golf_select(&g);assert(g.mode==ROLL&&g.strokes==1);golf_menu(&g);assert(g.mode==PAUSED);golf_select(&g);for(int i=0;i<100;i++)golf_tick(&g,.1);assert(g.mode==AIM);return 0;}
