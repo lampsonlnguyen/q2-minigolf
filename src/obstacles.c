@@ -187,3 +187,23 @@ int course_placement_point(const CoursePlacement *p,const CourseHole *h,double x
     *gy=128-hs*wx+hc*wy+s*x+c*y;
     return isfinite(*gx)&&isfinite(*gy)?0:-1;
 }
+
+int course_barrier_provider(void *context,unsigned index,double time,GolfBarrier *out){
+    const CourseBarrierScene *s=context;
+    if(!s||!out||!s->art||!s->placements||!s->hole||!s->solids||
+       index>=s->count||!isfinite(time)||time<0)return 0;
+    const CourseSolid *v=&s->solids[index];
+    if(v->placement>=s->placements->count||v->placement>=COURSE_SCENE_LIMIT)return 0;
+    const CoursePlacement *p=&s->placements->items[v->placement];
+    if(p->animation>=s->art->animation_count||p->animation>=COURSE_ANIM_LIMIT)return 0;
+    const CourseAnimation *a=&s->art->animations[p->animation];
+    double ticks=time*COURSE_ANIMATION_HZ;
+    if(!isfinite(ticks))return 0;
+    uint32_t tick=(uint32_t)fmod(ticks,4294967296.0);
+    if(!a->count||v->frame>=a->count||course_timed_step(a,tick)!=v->frame)return 0;
+    GolfBarrier b={0};
+    if(course_placement_point(p,s->hole,v->ax,v->ay,&b.ax,&b.ay)||
+       course_placement_point(p,s->hole,v->bx,v->by,&b.bx,&b.by))return 0;
+    if(hypot(b.bx-b.ax,b.by-b.ay)<1e-6)return 0;
+    *out=b;return 1;
+}
