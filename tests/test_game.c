@@ -27,6 +27,19 @@ static void moving_barrier_physics(void){
     clock=0;golf_tick_clock(&g,.005,&clock);
     assert(g.vx>0&&!(g.audio_events&GOLF_BOUNCE));
 }
+static void resting_barrier_test(void){
+    Golf g;double clock=0;
+    golf_init(&g,10,20);g.mode=AIM;g.strokes=1;
+    g.barriers=moving_test_provider;g.barrier_count=1;
+    golf_tick_clock(&g,.005,&clock);
+    assert(g.mode==ROLL&&g.strokes==1&&g.vx< -400);
+    assert(g.audio_events&GOLF_BOUNCE);
+    assert(g.shot_x==10&&g.shot_y==20);
+    assert(fabs(clock-.005)<1e-9);
+    golf_init(&g,10,20);g.barriers=moving_test_provider;g.barrier_count=1;
+    clock=0;golf_tick_clock(&g,.005,&clock);
+    assert(g.mode==PLACE&&g.x==10&&!g.audio_events);
+}
 static void shared_clock_test(void){
     Golf g;golf_init(&g,10,20);
     double clock=0;
@@ -218,4 +231,5 @@ static void original_shots(const char *root){
 }
 int main(int argc,char **argv){
     moving_barrier_physics();
+    resting_barrier_test();
     shared_clock_test();physics();collision_and_hazards();slope_physics();water_physics();transport_physics();putting_contact();if(argc>1)original_shots(argv[1]);Golf g;golf_init(&g,0,0);golf_select(&g);assert(g.mode==AIM);golf_wheel(&g,2);assert(g.angle>0);golf_select(&g);for(int i=0;i<5;i++)golf_tick(&g,.1);assert(g.power>.49&&g.power<.51);golf_menu(&g);assert(g.mode==AIM);golf_select(&g);golf_tick(&g,.1);golf_select(&g);assert(g.mode==ROLL&&g.strokes==1);golf_menu(&g);assert(g.mode==PAUSED);golf_select(&g);for(int i=0;i<100;i++)golf_tick(&g,.1);assert(g.mode==AIM);return 0;}
