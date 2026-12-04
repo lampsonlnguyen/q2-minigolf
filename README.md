@@ -1,5 +1,13 @@
-# Q2 Mini Golf — phase 1 source
-Native C resource decoder and preliminary input/shot state machine. Not an installable Q2 card yet.
+# Q2 Mini Golf — development beta
+Native C recreation for Shanling Q2 Pod. Installable development builds are available from [GitHub Actions](https://github.com/lampsonlnguyen/q2-minigolf/actions). Physical device acceptance and original moving obstacle fidelity remain outstanding.
+
+## Quick installation
+1. Download the `q2-mini-golf-card` artifact from a successful Actions run and extract the inner `q2-mini-golf.zip` onto the SD card root.
+2. On Linux/WSL, run `python3 tools/import_ipg.py '/path/Mini Golf 1.0.ipg' assets` and `python3 tools/prepare_audio.py assets` (requires FFmpeg).
+3. Copy the resulting `assets` directory to `.mini-golf/assets` on the SD card.
+4. Launch Mini Golf from Games. Use Practice to test all courses without affecting unlock progression.
+
+Original assets are not distributed. See [hardware acceptance checklist](docs/phase12.md). The historical phase notes below describe earlier snapshots, not current feature availability.
 
 ## Test
 ```
