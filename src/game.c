@@ -132,6 +132,24 @@ static void advance(Golf *g,double dt,double time){
 }
 void golf_tick_clock(Golf *g,double dt,double *clock){
     if(!isfinite(dt)||dt<=0||dt>0.1||g->mode==PAUSED)return;
+    /* After a putt, an approaching verified barrier can restart a resting
+       ball without charging another stroke. Tee placement remains protected. */
+    if(g->mode==AIM&&g->strokes&&g->barriers){
+        double time=clock?*clock:g->roll_time;
+        Hit hit={2,0,0,0,0};
+        for(unsigned i=0;i<g->barrier_count&&i<256;i++){
+            GolfBarrier b;
+            if(g->barriers(g->barrier_context,i,time,&b)!=1)continue;
+            if(!isfinite(b.ax)||!isfinite(b.ay)||!isfinite(b.bx)||!isfinite(b.by)||
+               !isfinite(b.vx)||!isfinite(b.vy))continue;
+            moving_wall_hit(&hit,g->x,g->y,0,0,
+                (CurvePoint){b.ax,b.ay},(CurvePoint){b.bx,b.by},b.vx,b.vy,dt);
+        }
+        if(hit.t<=1){
+            g->mode=ROLL;g->fast=0;g->roll_time=0;
+            g->vx=g->vy=0;g->shot_x=g->x;g->shot_y=g->y;
+        }
+    }
     if(g->mode!=ROLL&&clock)*clock+=dt;
     if(g->mode==POWER){g->phase=fmod(g->phase+dt,2);g->power=1-fabs(1-g->phase);return;}
     if(g->mode!=ROLL)return;
