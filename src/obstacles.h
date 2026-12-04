@@ -1,6 +1,7 @@
 #ifndef GOLF_OBSTACLES_H
 #define GOLF_OBSTACLES_H
 #include "original.h"
+#include "game.h"
 #define COURSE_SPRITE_LIMIT 512u
 #define COURSE_ANIM_LIMIT 64u
 #define COURSE_ANIM_FRAMES 32u
@@ -24,6 +25,11 @@ typedef struct { unsigned count; CoursePlacement items[COURSE_SCENE_LIMIT]; } Co
 /* Transform placement-local artwork coordinates to course geometry coordinates.
  * This is a spatial mapping only, not a declaration of solidity. */
 int course_placement_point(const CoursePlacement *p,const CourseHole *h,double x,double y,double *gx,double *gy);
+/* Explicit per-frame solid segments in placement-local coordinates.
+ * No sprite is implicitly solid. Caller owns the descriptors. */
+typedef struct { unsigned placement, frame; double ax,ay,bx,by; } CourseSolid;
+typedef struct { const CourseArt *art; const CoursePlacements *placements; const CourseHole *hole; const CourseSolid *solids; unsigned count; } CourseBarrierScene;
+int course_barrier_provider(void *context,unsigned index,double time,GolfBarrier *out);
 int course_placements(CoursePlacements *out,const CourseArt *a,const uint8_t *d,size_t dn,const uint8_t *ix,size_t in,unsigned hole);
 /* Build a deduplicated world scene preserving all observed per-hole order constraints. */
 int course_world_scene(CoursePlacements *out,const CourseArt *a,const uint8_t *d,size_t dn,const uint8_t *ix,size_t in);
