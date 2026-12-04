@@ -141,8 +141,14 @@ static void water_physics(void){
     golf_init_hole(&g,&h);g.mode=ROLL;g.vx=360;g.shot_x=10;g.shot_y=20;g.strokes=1;
     golf_tick(&g,.025);assert(g.vx<0&&(g.audio_events&GOLF_BOUNCE)&&!(g.audio_events&GOLF_HAZARD));
     /* A one-unit exterior gap must also reset a fast shot. */
-    h.edge_count[0]=4;h.vertex_count=4;
+    h.edge_count[0]=8;h.vertex_count=8;
     for(unsigned i=0;i<4;i++)h.edges[0][i].material=0x301;
+    /* Explicit outer green boundary establishes the starting surface. */
+    h.vertices[4]=(CoursePoint){0,0};h.vertices[5]=(CoursePoint){100,0};
+    h.vertices[6]=(CoursePoint){100,100};h.vertices[7]=(CoursePoint){0,100};
+    for(unsigned i=0;i<4;i++)h.edges[0][4+i]=(CourseEdge){4+i,4+(i+1)%4,0,0x103,0x800};
+    assert(course_surface(&h,10,20)==3);
+    assert(fabs(course_region_entry(&h,1,10,20,20,0)-.5)<1e-8);
     golf_init_hole(&g,&h);g.mode=ROLL;g.vx=360;g.shot_x=10;g.shot_y=20;g.strokes=1;
     golf_tick(&g,.1);assert(g.mode==AIM&&g.x==10&&(g.audio_events&GOLF_HAZARD));
     assert(course_trigger_index(0x30)==0&&course_trigger_index(0x33)==3&&course_trigger_index(0x3f)==15);
