@@ -54,6 +54,12 @@ static void moving_wall_hit(Hit *hit,double x,double y,double dx,double dy,
     wall_hit(&local,x,y,dx-ux*dt,dy-uy*dt,a,b);
     if(local.t<hit->t){local.ux=ux;local.uy=uy;*hit=local;}
 }
+/* Shared provider collision path for rolling and resting balls. */
+static void barrier_hit(Hit *hit,double x,double y,double dx,double dy,
+    const GolfBarrier *b,double dt){
+    moving_wall_hit(hit,x,y,dx,dy,(CurvePoint){b->ax,b->ay},
+        (CurvePoint){b->bx,b->by},b->vx,b->vy,dt);
+}
 static int cup_cross(Golf *g,double dx,double dy){
     if(!g->hole||hypot(g->vx,g->vy)>=CUP_SPEED)return 0;
     double px=g->hole->cup.x-g->x,py=g->hole->cup.y-g->y,dd=dx*dx+dy*dy;
@@ -91,8 +97,7 @@ static void advance(Golf *g,double dt,double time){
             if(g->barriers(g->barrier_context,i,time,&b)!=1)continue;
             if(!isfinite(b.ax)||!isfinite(b.ay)||!isfinite(b.bx)||!isfinite(b.by)||
                !isfinite(b.vx)||!isfinite(b.vy))continue;
-            moving_wall_hit(&hit,g->x,g->y,dx,dy,
-                (CurvePoint){b.ax,b.ay},(CurvePoint){b.bx,b.by},b.vx,b.vy,dt);
+            barrier_hit(&hit,g->x,g->y,dx,dy,&b,dt);
         }
         double t=fmin(1,hit.t);
         /* Water is a directed region, not a reflecting wall. Sweep the
@@ -151,8 +156,7 @@ void golf_tick_clock(Golf *g,double dt,double *clock){
                 if(g->barriers(g->barrier_context,i,time+elapsed,&b)!=1)continue;
                 if(!isfinite(b.ax)||!isfinite(b.ay)||!isfinite(b.bx)||!isfinite(b.by)||
                    !isfinite(b.vx)||!isfinite(b.vy))continue;
-                moving_wall_hit(&hit,g->x,g->y,0,0,
-                    (CurvePoint){b.ax,b.ay},(CurvePoint){b.bx,b.by},b.vx,b.vy,step);
+                barrier_hit(&hit,g->x,g->y,0,0,&b,step);
             }
             if(hit.t<=1){
                 g->mode=ROLL;g->fast=0;g->roll_time=0;
