@@ -7,7 +7,7 @@ static int moving_test_provider(void *ctx,unsigned index,double time,GolfBarrier
     (void)ctx;
     if(index)return 0;
     double x=13-400*time;
-    *out=(GolfBarrier){x,0,x,40,-400,0};
+    *out=(GolfBarrier){x,0,x,40,-400,0,0};
     return 1;
 }
 static void moving_barrier_physics(void){
