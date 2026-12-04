@@ -136,18 +136,26 @@ void golf_tick_clock(Golf *g,double dt,double *clock){
        ball without charging another stroke. Tee placement remains protected. */
     if(g->mode==AIM&&g->strokes&&g->barriers){
         double time=clock?*clock:g->roll_time;
-        Hit hit={2,0,0,0,0};
-        for(unsigned i=0;i<g->barrier_count&&i<256;i++){
-            GolfBarrier b;
-            if(g->barriers(g->barrier_context,i,time,&b)!=1)continue;
-            if(!isfinite(b.ax)||!isfinite(b.ay)||!isfinite(b.bx)||!isfinite(b.by)||
-               !isfinite(b.vx)||!isfinite(b.vy))continue;
-            moving_wall_hit(&hit,g->x,g->y,0,0,
-                (CurvePoint){b.ax,b.ay},(CurvePoint){b.bx,b.by},b.vx,b.vy,dt);
-        }
-        if(hit.t<=1){
-            g->mode=ROLL;g->fast=0;g->roll_time=0;
-            g->vx=g->vy=0;g->shot_x=g->x;g->shot_y=g->y;
+        double elapsed=0;
+        while(elapsed<dt-1e-9){
+            double step=fmin(dt-elapsed,.005);
+            Hit hit={2,0,0,0,0};
+            for(unsigned i=0;i<g->barrier_count&&i<256;i++){
+                GolfBarrier b;
+                if(g->barriers(g->barrier_context,i,time+elapsed,&b)!=1)continue;
+                if(!isfinite(b.ax)||!isfinite(b.ay)||!isfinite(b.bx)||!isfinite(b.by)||
+                   !isfinite(b.vx)||!isfinite(b.vy))continue;
+                moving_wall_hit(&hit,g->x,g->y,0,0,
+                    (CurvePoint){b.ax,b.ay},(CurvePoint){b.bx,b.by},b.vx,b.vy,step);
+            }
+            if(hit.t<=1){
+                g->mode=ROLL;g->fast=0;g->roll_time=0;
+                g->vx=g->vy=0;g->shot_x=g->x;g->shot_y=g->y;
+                if(clock)*clock+=elapsed;
+                dt-=elapsed;
+                break;
+            }
+            elapsed+=step;
         }
     }
     if(g->mode!=ROLL&&clock)*clock+=dt;
