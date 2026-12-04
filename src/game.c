@@ -99,6 +99,9 @@ static void advance(Golf *g,double dt,double time){
            center to avoid skipping narrow channels at high putt speed.
            A solid wall encountered first protects the ball. */
         double water=course_region_entry(g->hole,COURSE_WATER,g->x,g->y,dx,dy);
+        /* Sweep confirmed exterior crossings as well, so a narrow gap
+           cannot be skipped between two otherwise playable positions. */
+        if(before>1)water=fmin(water,course_region_entry(g->hole,1,g->x,g->y,dx,dy));
         double tx=0,ty=0;int transport=0;
         double entry=course_transport_entry(g->hole,g->x,g->y,dx,dy,fmin(water,hit.t),&tx,&ty,&transport);
         if(transport&&entry<=t){
