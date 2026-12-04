@@ -19,6 +19,26 @@ static void placement_test(void){
     assert(fabs(x-151)<1e-8&&fabs(y-122)<1e-8);
     assert(course_placement_point(&p,&h,NAN,0,&x,&y));
 }
+static void barrier_scene_test(void){
+    static CourseArt a;static CoursePlacements p;static CourseHole h;
+    a.animation_count=1;
+    a.animations[0]=(CourseAnimation){.metadata={2,3,0,-1},.count=2,.frames={0,1}};
+    p.count=1;p.items[0].rotation=90;
+    CourseSolid solids[]={{0,0,0,0,10,0},{0,1,0,0,0,10},{1,0,0,0,10,0}};
+    CourseBarrierScene scene={&a,&p,&h,solids,3};
+    GolfBarrier b;
+    assert(course_barrier_provider(&scene,0,0,&b)==1);
+    assert(fabs(b.ax-128)<1e-8&&fabs(b.ay-128)<1e-8);
+    assert(fabs(b.bx-128)<1e-8&&fabs(b.by-138)<1e-8);
+    assert(!course_barrier_provider(&scene,1,0,&b));
+    assert(!course_barrier_provider(&scene,0,.06,&b));
+    assert(course_barrier_provider(&scene,1,.06,&b)==1);
+    assert(fabs(b.bx-118)<1e-8&&fabs(b.by-128)<1e-8);
+    assert(!course_barrier_provider(&scene,2,0,&b));
+    assert(!course_barrier_provider(&scene,0,NAN,&b));
+    assert(!course_barrier_provider(&scene,0,-1,&b));
+    assert(course_barrier_provider(&scene,0,.11,&b)==1);
+}
 static void clock_test(void){
     CourseAnimation a={.metadata={2,4,0,-1},.count=4,.frames={0,1,2,1}};
     assert(course_timed_step(&a,0)==0);
@@ -86,4 +106,4 @@ static void original(const char *root){
     assert(objects==406&&placements==1935&&renders==1134&&camera_renders==357&&changes>0);
     printf("%u distinct objects; %u ordered placements; %u animated frames (%u visibly changed); %u full-world camera frames\n",objects,placements,renders,changes,camera_renders);
 }
-int main(int argc,char **argv){placement_test();clock_test();if(argc>1)original(argv[1]);puts("Animation clock and scene checks passed");return 0;}
+int main(int argc,char **argv){placement_test();barrier_scene_test();clock_test();if(argc>1)original(argv[1]);puts("Animation clock and scene checks passed");return 0;}
