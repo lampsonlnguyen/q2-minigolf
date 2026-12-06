@@ -1,13 +1,39 @@
-# Q2 Mini Golf — development beta
-Native C recreation for Shanling Q2 Pod. Installable development builds are available from [GitHub Actions](https://github.com/lampsonlnguyen/q2-minigolf/actions). Physical device acceptance and original moving obstacle fidelity remain outstanding.
+# Q2 Mini Golf
 
-## Quick installation
-1. Download the `q2-mini-golf-card` artifact from a successful Actions run and extract the inner `q2-mini-golf.zip` onto the SD card root.
-2. On Linux/WSL, run `python3 tools/import_ipg.py '/path/Mini Golf 1.0.ipg' assets` and `python3 tools/prepare_audio.py assets` (requires FFmpeg).
-3. Copy the resulting `assets` directory to `.mini-golf/assets` on the SD card.
-4. Launch Mini Golf from Games. Use Practice to test all courses without affecting unlock progression.
+Native C recreation of the iPod game *Mini Golf* (EA, 2006) for Shanling Q2 Pod. All three original courses (Tiki, Egypt, Sideshow), 54 holes, Single Player with course unlocks, Pass 'n Play, Practice, saves, statistics, original music and effects. The game reads its artwork, course geometry and audio from your own copy of the iPod game; nothing from the original is distributed here.
 
-Original assets are not distributed. See [hardware acceptance checklist](docs/phase12.md). The historical phase notes below describe earlier snapshots, not current feature availability.
+## Install
+
+1. Download `q2-minigolf.zip` from the [latest release](https://github.com/lampsonlnguyen/q2-minigolf/releases/latest) and extract it to the SD card root (it creates the hidden `.minigolf` folder).
+2. On a desktop (Linux, macOS or WSL), prepare the original resources from your own `Mini Golf 1.0.ipg`:
+
+   ```sh
+   python3 tools/import_ipg.py '/path/Mini Golf 1.0.ipg' assets
+   python3 tools/prepare_audio.py assets   # optional, needs FFmpeg; without it the game is silent
+   ```
+3. Copy the resulting `assets` folder to `.minigolf/assets` on the SD card.
+4. Open Library > Games > Mini Golf.
+
+Controls follow the original manual: the wheel moves the ball on the tee, then aims; Centre confirms placement, then aim, then stops the power meter; Centre during a roll fast-forwards; Return undoes aiming or opens the pause menu. Hold Return to quit.
+
+**Upgrading from a development build:** the app folder is now `.minigolf` (it was `.mini-golf`), so Q2 Pod's App Store can manage it. Move `assets` and `state.dat` from `.mini-golf` into `.minigolf` and delete the old folder. Until you do, the new build still finds assets left in `.mini-golf/assets`.
+
+## 1.0.0
+
+- **Scene artwork orientation fixed.** Placed course sprites (rivers, waterfalls, lava, torches, palms, animals, signs) were drawn upside down relative to their placement, which left mismatched water blocks over the rivers and inverted torches. They now line up with the course background.
+- **Windmill sails collide.** The rotating Tiki windmills are solid: their four sails sweep at the speed of the original animation (22.5 degrees per frame, 12 frames per second) and block or knock the ball, including a resting ball. Sail phase is measured from the original artwork; the original engine's exact sail shape cannot be recovered, so the sails are modelled as thin arms.
+- **App id is `minigolf`.** The package installs to `.minigolf/q2-minigolf` and uses `/tmp/q2-minigolf.*` sockets, matching the repository name as Q2 Pod's App Store expects.
+- Host validation: every one of the 54 holes was completed by a brute-force shot search through the game's own physics (most within 1-2 strokes; the windmill hole at several sail phases).
+
+### Known limitations
+
+- Physics constants, slopes, water and shortcuts are reconstructed from the course data, not recovered from the encrypted original executable; ball feel will differ from the iPod.
+- Other animated scenery (mimes, buzz-saw rigs, snakes, Egyptian statues) is decorative and does not collide.
+- Not yet tested on physical Q2 hardware. Report issues with your Q2 Pod version and the output of a launch from a shell if possible.
+
+## Development history
+
+The phase notes below describe earlier development snapshots, not current feature availability.
 
 ## Test
 ```
