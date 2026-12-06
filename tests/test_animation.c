@@ -106,4 +106,21 @@ static void original(const char *root){
     assert(objects==406&&placements==1935&&renders==1134&&camera_renders==357&&changes>0);
     printf("%u distinct objects; %u ordered placements; %u animated frames (%u visibly changed); %u full-world camera frames\n",objects,placements,renders,changes,camera_renders);
 }
-int main(int argc,char **argv){placement_test();barrier_scene_test();clock_test();if(argc>1)original(argv[1]);puts("Animation clock and scene checks passed");return 0;}
+static void sprite_orientation_test(void){
+    /* Canvas row 0 is the top of the artwork: a red-over-blue sprite placed
+       without rotation must stay red-over-blue on screen. */
+    static CourseArt a;static CoursePlacements p;static CourseHole h;static uint16_t frame[ORIGINAL_W*ORIGINAL_H];
+    static uint8_t sheet[1024+4];
+    sheet[4]=255;sheet[7]=255;sheet[10]=255;sheet[11]=255;
+    sheet[1024+3]=1;sheet[1024+2]=1;sheet[1024+1]=2;sheet[1024]=2;
+    a.sheets[0]=(OriginalImage){sheet,1,4};a.sheet_count=1;a.sprite_count=1;a.animation_count=1;
+    a.sprites[0]=(OriginalSprite){0,0,0,1,4,0,0,1,4,1};
+    a.animations[0]=(CourseAnimation){.metadata={0,0,0,-1},.count=1,.frames={0}};
+    p.count=1;p.items[0].corners[0]=-2*65536;p.items[0].corners[1]=2*65536;
+    p.items[0].corners[4]=4*65536;p.items[0].corners[6]=-4*65536;
+    assert(!course_scene(&a,&p,&h,0,frame));
+    assert(frame[117*ORIGINAL_W+160]==0xf800);
+    assert(frame[123*ORIGINAL_W+160]==0x001f);
+}
+int main(int argc,char **argv){
+    sprite_orientation_test();placement_test();barrier_scene_test();clock_test();if(argc>1)original(argv[1]);puts("Animation clock and scene checks passed");return 0;}

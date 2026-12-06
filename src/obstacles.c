@@ -161,7 +161,7 @@ static int draw_scene(const CourseArt *a,const CoursePlacements *p,const CourseH
             double lx=c*(x-cx)+s*(y-cy),ly=-s*(x-cx)+c*(y-cy);
             if(lx<left||lx>right||ly<bottom||ly>top)continue;
             unsigned sx=(unsigned)((lx-left)/(right-left)*(r.canvas_w-1));
-            unsigned sy=(unsigned)((top-ly)/(top-bottom)*(r.canvas_h-1));
+            unsigned sy=(unsigned)((ly-bottom)/(top-bottom)*(r.canvas_h-1));
             if(sx<r.dx||sy<r.dy||sx-r.dx>=r.w||sy-r.dy>=r.h)continue;
             const uint8_t *pal=im.data+4*im.data[1024+(size_t)(im.h-1-r.y-(sy-r.dy))*im.w+r.x+sx-r.dx];
             if(pal[3])frame[y*ORIGINAL_W+x]=(uint16_t)((pal[0]>>3)<<11|(pal[1]>>2)<<5|(pal[2]>>3));
