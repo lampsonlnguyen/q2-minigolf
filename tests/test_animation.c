@@ -122,5 +122,37 @@ static void sprite_orientation_test(void){
     assert(frame[117*ORIGINAL_W+160]==0xf800);
     assert(frame[123*ORIGINAL_W+160]==0x001f);
 }
+static void windmill_test(void){
+    static CourseArt a;static CoursePlacements p;static CourseHole h;CourseWindmills w;
+    /* Only the four-frame 95x92 sail sequence is recognized. */
+    a.animation_count=2;a.sprite_count=4;
+    for(unsigned i=0;i<4;i++)a.sprites[i]=(OriginalSprite){.w=1,.h=1,.canvas_w=95,.canvas_h=92};
+    a.animations[0]=(CourseAnimation){.metadata={2,5,0,-1},.count=4,.frames={0,1,2,3}};
+    a.animations[1]=(CourseAnimation){.metadata={2,3,0,-1},.count=4,.frames={0,1,2,3}};
+    p.count=3;p.items[0].animation=1;p.items[1].animation=0;
+    p.items[2].animation=0;p.items[2].x=4000*65536;
+    assert(!course_windmills(&w,&a,&p,&h));
+    assert(w.count==1&&fabs(w.items[0].x-128)<1e-9&&fabs(w.items[0].y-128)<1e-9);
+    /* Four perpendicular sails advance 22.5 degrees per five 60 Hz ticks. */
+    GolfBarrier b[4];
+    for(unsigned i=0;i<4;i++)assert(course_windmill_provider(&w,i,0.25,&b[i])==1);
+    assert(!course_windmill_provider(&w,4,0.25,&b[0]));
+    double a0=atan2(b[0].by-b[0].ay,b[0].bx-b[0].ax),a1=atan2(b[1].by-b[1].ay,b[1].bx-b[1].ax);
+    assert(fabs(remainder(a1-a0-1.5707963267948966,6.283185307179586))<1e-9);
+    double step=course_windmill_angle(5.0/60)-course_windmill_angle(0);
+    assert(fabs(step-22.5*0.017453292519943295)<1e-9);
+    assert(fabs(hypot(b[0].bx-128,b[0].by-128)-COURSE_WINDMILL_OUTER)<1e-9);
+    /* A ball rolled across the sweep is struck or deflected, never passing
+       through untouched at every phase. */
+    unsigned deflected=0;
+    for(unsigned k=0;k<24;k++){
+        Golf g;golf_init(&g,128+20,200);g.mode=ROLL;g.strokes=1;g.vy=-150;
+        g.barriers=course_windmill_provider;g.barrier_context=&w;g.barrier_count=4;
+        double clock=k/96.0;
+        for(unsigned i=0;i<40&&g.mode==ROLL;i++)golf_tick_clock(&g,0.01,&clock);
+        if(g.audio_events&GOLF_BOUNCE)deflected++;
+    }
+    assert(deflected>0&&deflected<24);
+}
 int main(int argc,char **argv){
-    sprite_orientation_test();placement_test();barrier_scene_test();clock_test();if(argc>1)original(argv[1]);puts("Animation clock and scene checks passed");return 0;}
+    windmill_test();sprite_orientation_test();placement_test();barrier_scene_test();clock_test();if(argc>1)original(argv[1]);puts("Animation clock and scene checks passed");return 0;}

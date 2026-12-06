@@ -30,6 +30,21 @@ int course_placement_point(const CoursePlacement *p,const CourseHole *h,double x
 typedef struct { unsigned placement, frame; double ax,ay,bx,by; } CourseSolid;
 typedef struct { const CourseArt *art; const CoursePlacements *placements; const CourseHole *hole; const CourseSolid *solids; unsigned count; } CourseBarrierScene;
 int course_barrier_provider(void *context,unsigned index,double time,GolfBarrier *out);
+/* Tiki windmills: the only animated placements given collision. The four
+ * sails are rotating segments. Blade phase and the 22.5 degree per frame
+ * rate are measured from the original four-frame sail artwork; the
+ * original engine's exact sail collision shape is not recoverable. */
+#define COURSE_WINDMILL_LIMIT 4u
+#define COURSE_WINDMILL_BLADES 4u
+#define COURSE_WINDMILL_INNER 5.0
+#define COURSE_WINDMILL_OUTER 42.0
+typedef struct { double x,y,phase; } CourseWindmill;
+typedef struct { unsigned count; CourseWindmill items[COURSE_WINDMILL_LIMIT]; } CourseWindmills;
+/* Sail angle (radians, y-down local frame) at simulation time in seconds. */
+double course_windmill_angle(double time);
+int course_windmills(CourseWindmills *out,const CourseArt *a,const CoursePlacements *p,const CourseHole *h);
+/* GolfBarrierProvider over a CourseWindmills context; index = mill*4+blade. */
+int course_windmill_provider(void *context,unsigned index,double time,GolfBarrier *out);
 int course_placements(CoursePlacements *out,const CourseArt *a,const uint8_t *d,size_t dn,const uint8_t *ix,size_t in,unsigned hole);
 /* Build a deduplicated world scene preserving all observed per-hole order constraints. */
 int course_world_scene(CoursePlacements *out,const CourseArt *a,const uint8_t *d,size_t dn,const uint8_t *ix,size_t in);

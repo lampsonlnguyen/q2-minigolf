@@ -207,3 +207,50 @@ int course_barrier_provider(void *context,unsigned index,double time,GolfBarrier
     if(hypot(b.bx-b.ax,b.by-b.ay)<1e-6)return 0;
     *out=b;return 1;
 }
+
+double course_windmill_angle(double time){
+    /* Frame k (five 60 Hz ticks each) shows sails near 14+22.5k degrees. */
+    const double rad=0.017453292519943295;
+    return (14.0+22.5*(time*COURSE_ANIMATION_HZ/5.0-0.5))*rad;
+}
+static int windmill_animation(const CourseArt *a,unsigned id){
+    if(!a||id>=a->animation_count||id>=COURSE_ANIM_LIMIT)return 0;
+    const CourseAnimation *n=&a->animations[id];
+    if(n->count!=4||n->metadata[0]!=2||n->metadata[1]!=5)return 0;
+    for(unsigned f=0;f<4;f++){
+        if(n->frames[f]>=a->sprite_count)return 0;
+        OriginalSprite r=a->sprites[n->frames[f]];
+        if(r.canvas_w!=95||r.canvas_h!=92)return 0;
+    }
+    return 1;
+}
+int course_windmills(CourseWindmills *out,const CourseArt *a,const CoursePlacements *p,const CourseHole *h){
+    if(!out||!a||!p||!h||p->count>COURSE_SCENE_LIMIT)return -1;
+    memset(out,0,sizeof *out);
+    const double rad=0.017453292519943295;
+    for(unsigned i=0;i<p->count&&out->count<COURSE_WINDMILL_LIMIT;i++){
+        const CoursePlacement *v=&p->items[i];
+        if(!windmill_animation(a,v->animation))continue;
+        double x,y;
+        if(course_placement_point(v,h,0,0,&x,&y))continue;
+        /* Sails that cannot reach the 256-unit playfield never collide. */
+        double reach=COURSE_WINDMILL_OUTER+4;
+        if(x< -reach||y< -reach||x>256+reach||y>256+reach)continue;
+        out->items[out->count++]=(CourseWindmill){x,y,(v->rotation-h->rotation)*rad};
+    }
+    return 0;
+}
+int course_windmill_provider(void *context,unsigned index,double time,GolfBarrier *out){
+    const CourseWindmills *w=context;
+    if(!w||!out||!isfinite(time)||time<0||index/COURSE_WINDMILL_BLADES>=w->count||w->count>COURSE_WINDMILL_LIMIT)return 0;
+    const CourseWindmill *m=&w->items[index/COURSE_WINDMILL_BLADES];
+    double a=course_windmill_angle(time)+m->phase+(index%COURSE_WINDMILL_BLADES)*1.5707963267948966;
+    double c=cos(a),s=sin(a);
+    GolfBarrier b={m->x+c*COURSE_WINDMILL_INNER,m->y+s*COURSE_WINDMILL_INNER,
+        m->x+c*COURSE_WINDMILL_OUTER,m->y+s*COURSE_WINDMILL_OUTER,0,0,0};
+    /* Rigid rotation about the hub: report the segment midpoint velocity. */
+    double omega=22.5*0.017453292519943295*COURSE_ANIMATION_HZ/5.0;
+    double mx=(b.ax+b.bx)/2-m->x,my=(b.ay+b.by)/2-m->y;
+    b.vx=-omega*my;b.vy=omega*mx;b.omega=omega;
+    *out=b;return 1;
+}
