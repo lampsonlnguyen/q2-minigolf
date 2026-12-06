@@ -19,9 +19,11 @@
 #include <sys/un.h>
 #include <time.h>
 #include <unistd.h>
-#define DIM_PATH "/tmp/q2-mini-golf.dim"
-#define SOCKET_PATH "/tmp/q2-mini-golf.input.sock"
-#define DEFAULT_ASSETS "/mnt/mmc/.mini-golf/assets"
+#define DIM_PATH "/tmp/q2-minigolf.dim"
+#define SOCKET_PATH "/tmp/q2-minigolf.input.sock"
+#define DEFAULT_ASSETS "/mnt/mmc/.minigolf/assets"
+/* Development builds before 1.0 installed to .mini-golf. */
+#define LEGACY_ASSETS "/mnt/mmc/.mini-golf/assets"
 static volatile sig_atomic_t stop;
 static void halt(int sig){(void)sig;stop=1;}
 static CourseHole hole;
@@ -37,6 +39,7 @@ static CourseArt course_assets;
 static CourseObjects course_objects_data;
 static uint16_t linked_slots;
 static CoursePlacements placements,world_scene;
+static CourseWindmills windmills;
 static unsigned scene_course=3;
 static double scene_clock;
 static uint32_t scene_tick;
@@ -76,7 +79,8 @@ static int setup(const char *assets,const Q2UI *u){
        course_art(&course_assets,d[0],n[0],d[1],n[1],d[2],n[2],d[3],n[3])||
        course_placements(&placements,&course_assets,d[0],n[0],d[1],n[1],u->hole)||
        camera_path(&camera,d[0],n[0],d[1],n[1],u->hole)||
-       course_world_scene(&world_scene,&course_assets,d[0],n[0],d[1],n[1]))goto done;
+       course_world_scene(&world_scene,&course_assets,d[0],n[0],d[1],n[1])||
+       course_windmills(&windmills,&course_assets,&placements,&hole))goto done;
     par=original_par(d[4],n[4],u->hole);if(par)rc=0;
  done:
     if(!rc){for(unsigned i=0;i<4;i++){course_data[i]=d[i];course_sizes[i]=n[i];d[i]=NULL;}}
@@ -98,8 +102,11 @@ static int draw_game(const Q2UI *u,uint32_t tick){
     return 0;
 }
 static int setup_session(const char *assets,const Q2UI *u){
-    if(setup(assets,u))return -1;
-    return round_restore(&menu.profile.round,&golf);
+    if(setup(assets,u)||round_restore(&menu.profile.round,&golf))return -1;
+    /* Attach after any restore: saved shots carry no provider pointers. */
+    golf.barriers=course_windmill_provider;golf.barrier_context=&windmills;
+    golf.barrier_count=windmills.count*COURSE_WINDMILL_BLADES;
+    return 0;
 }
 static double now(void){struct timespec t;if(clock_gettime(CLOCK_MONOTONIC,&t))return 0;return t.tv_sec+t.tv_nsec/1e9;}
 /* Use the actual card loader and renderer without opening the framebuffer,
@@ -169,7 +176,7 @@ static int dim_request(unsigned on){
     if(close(fd)==0)return 1;
     unlink(DIM_PATH);return 0;
 }
-#define AUDIO_PATH "/tmp/q2-mini-golf.audio"
+#define AUDIO_PATH "/tmp/q2-minigolf.audio"
 /* Replace the request atomically: firmware must never observe partial text. */
 static int sound_request(const char *request){
     char tmp[]=AUDIO_PATH ".app.XXXXXX";
@@ -201,6 +208,7 @@ int main(int argc,char **argv){
     if(arg<argc&&!strcmp(argv[arg],"--assets")&&arg+1<argc){assets=argv[arg+1];arg+=2;}
     else if(arg<argc&&!device){assets=argv[arg++];}
     if(arg!=argc){fprintf(stderr,"Mini Golf: unexpected launch arguments\n");return 1;}
+    if(!strcmp(assets,DEFAULT_ASSETS)&&access(DEFAULT_ASSETS "/jdmg",R_OK)!=0&&access(LEGACY_ASSETS "/jdmg",R_OK)==0)assets=LEGACY_ASSETS;
     char save_path[768];
     int path_len=snprintf(save_path,sizeof save_path,"%s/../state.dat",assets);
     if(path_len<0||(size_t)path_len>=sizeof save_path)return 1;
