@@ -11,7 +11,7 @@ __pycache__/
 /desktop-preview
 /q2-host
 /test-q2
-/q2-mini-golf
+/q2-minigolf
 /original-preview
 /obstacle-preview
 
@@ -28,3 +28,4 @@ __pycache__/
 /build/
 
 /test-animation
+/test-curve

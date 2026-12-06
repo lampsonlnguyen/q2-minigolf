@@ -36,11 +36,11 @@ jobs:
       - name: Prepare pinned Q2 runtime
         run: sh tools/sysroot.sh
       - run: make package
-      - run: readelf -h -A -l -d q2-mini-golf
+      - run: readelf -h -A -l -d q2-minigolf
       - uses: actions/upload-artifact@v6
         with:
-          name: q2-mini-golf-card
-          path: dist/q2-mini-golf.zip
+          name: q2-minigolf-card
+          path: dist/q2-minigolf.zip
           if-no-files-found: error
   release:
     if: startsWith(github.ref, 'refs/tags/v')
@@ -49,14 +49,23 @@ jobs:
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v6
       - uses: actions/download-artifact@v7
         with:
-          name: q2-mini-golf-card
+          name: q2-minigolf-card
           path: dist
-      - name: Publish tested build as prerelease
+      - name: Publish tested build
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           TAG: ${{ github.ref_name }}
         run: |
-          gh release create "$TAG" dist/q2-mini-golf.zip --verify-tag --prerelease --generate-notes
+          set -eu
+          unzip -Z1 dist/q2-minigolf.zip | grep -Fx '.minigolf/q2-minigolf'
+          sha256sum dist/q2-minigolf.zip | sed 's# dist/# #' > dist/q2-minigolf.zip.sha256
+          notes="docs/release-$TAG.md"
+          case "$TAG" in
+            *-*) gh release create "$TAG" dist/q2-minigolf.zip dist/q2-minigolf.zip.sha256 --verify-tag --prerelease --generate-notes ;;
+            *) test -f "$notes"
+               gh release create "$TAG" dist/q2-minigolf.zip dist/q2-minigolf.zip.sha256 --verify-tag --latest --title "Mini Golf ${TAG#v}" --notes-file "$notes" ;;
+          esac

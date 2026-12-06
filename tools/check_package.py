@@ -5,15 +5,15 @@ import pathlib
 import struct
 import zipfile
 
-ROOT = ".mini-golf/"
-FILES = {"q2-mini-golf", "q2app", "icon.png", "icon-40.png", "pane.png"}
+ROOT = ".minigolf/"
+FILES = {"q2-minigolf", "q2app", "icon.png", "icon-40.png", "pane.png"}
 
 def check(path):
     with zipfile.ZipFile(path) as z:
         assert len(z.namelist()) == len(FILES)
         assert set(z.namelist()) == {ROOT + n for n in FILES}
         assert z.testzip() is None
-        app = z.getinfo(ROOT + "q2-mini-golf")
+        app = z.getinfo(ROOT + "q2-minigolf")
         assert app.create_system == 3 and (app.external_attr >> 16) & 0o111
         b = z.read(app)
         assert len(b) >= 52 and b[:7] == b"\x7fELF\x01\x01\x01"

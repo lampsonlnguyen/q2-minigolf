@@ -22,13 +22,13 @@ def main():
     root = pathlib.Path(__file__).resolve().parent.parent
     a.output.parent.mkdir(parents=True, exist_ok=True)
     with zipfile.ZipFile(a.output, 'w', zipfile.ZIP_DEFLATED) as z:
-        info = zipfile.ZipInfo('.mini-golf/q2-mini-golf')
+        info = zipfile.ZipInfo('.minigolf/q2-minigolf')
         info.create_system = 3
         info.external_attr = 0o100755 << 16
         info.compress_type = zipfile.ZIP_DEFLATED
         z.writestr(info, b)
         for name in ('q2app', 'icon.png', 'icon-40.png', 'pane.png'):
-            z.write(root / name, '.mini-golf/' + name)
+            z.write(root / name, '.minigolf/' + name)
     print(a.output)
 
 

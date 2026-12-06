@@ -16,7 +16,7 @@ test: all test-q2 q2-host test-camera test-menu test-audio test-session test-ani
 	./test-session
 	./test-animation
 clean:
-	rm -f resource test-game course-dump test-course preview desktop-preview q2-host test-q2 q2-mini-golf original-preview obstacle-preview test-camera test-menu test-audio test-session test-animation test-curve
+	rm -f resource test-game course-dump test-course preview desktop-preview q2-host test-q2 q2-minigolf original-preview obstacle-preview test-camera test-menu test-audio test-session test-animation test-curve
 	rm -rf dist build
 .PHONY: all test clean
 
@@ -49,14 +49,14 @@ check-sysroot:
 build/q2/%.o: src/%.c $(wildcard src/*.h) Makefile | check-sysroot
 	mkdir -p $(@D)
 	$(Q2_CC) $(Q2_FLAGS) $(Q2_CFLAGS) $(CFLAGS) -Isrc -c $< -o $@
-q2-mini-golf: $(Q2_OBJ)
+q2-minigolf: $(Q2_OBJ)
 	$(Q2_LD) $(Q2_LDFLAGS) -o $@ $^ $(addprefix $(SYSROOT)/lib/,$(Q2_RUNTIME))
 test-q2: src/q2_ui.c src/game.c src/course.c tests/test_q2.c
 	$(CC) $(CFLAGS) -Isrc $^ -lm -o $@
 
-package: q2-mini-golf
-	python3 tools/package.py q2-mini-golf dist/q2-mini-golf.zip
-	python3 tools/check_package.py dist/q2-mini-golf.zip
+package: q2-minigolf
+	python3 tools/package.py q2-minigolf dist/q2-minigolf.zip
+	python3 tools/check_package.py dist/q2-minigolf.zip
 .PHONY: package
 
 original-preview: src/original.c src/course.c src/game.c src/q2_ui.c tools/original_preview.c
