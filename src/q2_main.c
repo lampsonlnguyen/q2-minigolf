@@ -54,13 +54,13 @@ static void release_course(void){
 static uint8_t *load(const char *path,size_t *n){FILE *f=fopen(path,"rb");if(!f)return NULL;uint8_t *b=NULL;if(fseek(f,0,SEEK_END))goto done;long s=ftell(f);if(s<=0||s>16*1024*1024||fseek(f,0,SEEK_SET))goto done;b=malloc((size_t)s);if(!b)goto done;if(fread(b,1,(size_t)s,f)!=(size_t)s){free(b);b=NULL;goto done;}*n=(size_t)s;done:fclose(f);return b;}
 static int setup_art(const char *assets){
     const char *names[]={"jdmg","jdmg0","jdmgsheets","jdmgsheets0"};size_t n[4]={0};char path[1024];
-    for(unsigned i=0;i<4;i++){int len=snprintf(path,sizeof path,"%s/%s",assets,names[i]);if(len<0||(size_t)len>=sizeof path)return -1;art_data[i]=load(path,&n[i]);if(!art_data[i])return -1;}
-    if(original_art(&art,art_data[0],n[0],art_data[1],n[1],art_data[2],n[2],art_data[3],n[3]))return -1;
+    for(unsigned i=0;i<4;i++){int len=snprintf(path,sizeof path,"%s/%s",assets,names[i]);if(len<0||(size_t)len>=sizeof path)return -1;art_data[i]=load(path,&n[i]);if(!art_data[i]){fprintf(stderr,"Cannot load %s\n",path);return -1;}}
+    if(original_art(&art,art_data[0],n[0],art_data[1],n[1],art_data[2],n[2],art_data[3],n[3])){fprintf(stderr,"Invalid UI artwork\n");return -1;}
     int len=snprintf(path,sizeof path,"%s/jdmg.en",assets);if(len<0||(size_t)len>=sizeof path)return -1;
     size_t tn=0,in=0;text_data=load(path,&tn);
-    if(original_font(&art,text_data,tn))return -1;
+    if(original_font(&art,text_data,tn)){fprintf(stderr,"Missing or invalid font: %s\n",path);return -1;}
     len=snprintf(path,sizeof path,"%s/jdmg0.en",assets);if(len<0||(size_t)len>=sizeof path)return -1;
-    uint8_t *ix=load(path,&in);int rc=menu_text(&menu_strings,text_data,tn,ix,in);free(ix);return rc;
+    uint8_t *ix=load(path,&in);int rc=menu_text(&menu_strings,text_data,tn,ix,in);free(ix);if(rc)fprintf(stderr,"Missing or invalid menu index: %s\n",path);return rc;
 }
 static int setup(const char *assets,const Q2UI *u){
     char path[1024];size_t n[5]={0};uint8_t *d[5]={0};int rc=-1;
@@ -207,14 +207,19 @@ int main(int argc,char **argv){
     if(!self_test&&argc>1&&(!strcmp(argv[1],"plughw:0,0")||!strcmp(argv[1],"plug:bluealsa")||!strcmp(argv[1],"usb")||!strcmp(argv[1],"-")||!strcmp(argv[1],"null"))){device=argv[arg++];if(arg<argc&&strncmp(argv[arg],"--",2))volume=argv[arg++];}
     if(arg<argc&&!strcmp(argv[arg],"--assets")&&arg+1<argc){assets=argv[arg+1];arg+=2;}
     else if(arg<argc&&!device){assets=argv[arg++];}
+    if(!self_test){
+        int log=open("/mnt/mmc/.minigolf/launch.log",O_WRONLY|O_CREAT|O_TRUNC|O_CLOEXEC,0644);
+        if(log>=0){if(log!=STDERR_FILENO){dup2(log,STDERR_FILENO);close(log);}setvbuf(stderr,NULL,_IONBF,0);}
+        fprintf(stderr,"Mini Golf startup argc=%d uid=%lu\n",argc,(unsigned long)getuid());
+    }
     if(arg!=argc){fprintf(stderr,"Mini Golf: unexpected launch arguments\n");return 1;}
     if(!strcmp(assets,DEFAULT_ASSETS)&&access(DEFAULT_ASSETS "/jdmg",R_OK)!=0&&access(LEGACY_ASSETS "/jdmg",R_OK)==0)assets=LEGACY_ASSETS;
     char save_path[768];
     int path_len=snprintf(save_path,sizeof save_path,"%s/../state.dat",assets);
     if(path_len<0||(size_t)path_len>=sizeof save_path)return 1;
     Q2UI u={0};int transition=0,rc=1,fb=-1,input=-1,bound=0,can_pan=0;uint32_t *mem=MAP_FAILED;struct fb_var_screeninfo v={0};struct fb_fix_screeninfo f={0};unsigned front=0,visible=0;
-    if(setup_art(assets)){fprintf(stderr,"Missing or invalid original UI assets\n");goto done;}
-    if(self_test){rc=self_check(assets);goto done;}
+    fprintf(stderr,"Asset directory: %s\n",assets);
+    if(self_test){if(!setup_art(assets))rc=self_check(assets);goto done;}
     menu_init(&menu);srand((unsigned)time(NULL));
     if(profile_load(&menu.profile,save_path)<0){
         fprintf(stderr,"Mini Golf: invalid saved state at %s\n",save_path);
@@ -222,23 +227,41 @@ int main(int argc,char **argv){
     }
     if(menu.profile.round.valid)menu.course=menu.profile.round.course;
     fb=open("/dev/fb0",O_RDWR|O_CLOEXEC);if(fb<0||ioctl(fb,FBIOGET_VSCREENINFO,&v)||ioctl(fb,FBIOGET_FSCREENINFO,&f)){perror("framebuffer");goto done;}
-    if(v.xres!=QH||v.yres!=QW||v.xoffset||v.bits_per_pixel!=32||v.red.offset!=16||v.red.length!=8||v.green.offset!=8||v.green.length!=8||v.blue.offset||v.blue.length!=8||f.line_length<QH*4||f.line_length%4){fprintf(stderr,"Unsupported Q2 framebuffer layout\n");goto done;}
-    unsigned rows=f.smem_len/f.line_length;if(rows>v.yres_virtual)rows=v.yres_virtual;front=visible=v.yoffset;if(rows<QW||front>rows-QW)goto done;
-    mem=mmap(NULL,f.smem_len,PROT_READ|PROT_WRITE,MAP_SHARED,fb,0);if(mem==MAP_FAILED)goto done;
+    if(v.xres!=QH||v.yres!=QW||v.xoffset||v.bits_per_pixel!=32||v.red.offset!=16||v.red.length!=8||v.green.offset!=8||v.green.length!=8||v.blue.offset||v.blue.length!=8||f.line_length<QH*4||f.line_length%4){fprintf(stderr,"Unsupported Q2 framebuffer layout: %ux%u bpp=%u stride=%u offsets=%u,%u RGB=%u,%u,%u\n",v.xres,v.yres,v.bits_per_pixel,f.line_length,v.xoffset,v.yoffset,v.red.offset,v.green.offset,v.blue.offset);goto done;}
+    unsigned rows=f.smem_len/f.line_length;if(rows>v.yres_virtual)rows=v.yres_virtual;front=visible=v.yoffset;if(rows<QW||front>rows-QW){fprintf(stderr,"Invalid framebuffer rows=%u front=%u\n",rows,front);goto done;}
+    mem=mmap(NULL,f.smem_len,PROT_READ|PROT_WRITE,MAP_SHARED,fb,0);if(mem==MAP_FAILED){perror("framebuffer mmap");goto done;}
     can_pan=rows>=2*QW&&(front==0||front==QW);
-    input=socket(AF_UNIX,SOCK_DGRAM|SOCK_CLOEXEC|SOCK_NONBLOCK,0);if(input<0)goto done;
+    input=socket(AF_UNIX,SOCK_DGRAM|SOCK_CLOEXEC|SOCK_NONBLOCK,0);if(input<0){perror("input socket");goto done;}
     struct sockaddr_un addr={.sun_family=AF_UNIX,.sun_path=SOCKET_PATH};
     if(bind(input,(struct sockaddr*)&addr,sizeof addr)){perror("input socket (remove stale socket only if no instance is running)");goto done;}bound=1;
+    struct sigaction sa={.sa_handler=halt};sigemptyset(&sa.sa_mask);sigaction(SIGTERM,&sa,NULL);sigaction(SIGINT,&sa,NULL);
+    fprintf(stderr,"Framebuffer and input ready\n");
+    if(setup_art(assets)){
+        fprintf(stderr,"Missing or invalid original UI assets\n");
+        q2_startup_error(land);
+        q2_blit(land,mem+(size_t)visible*f.line_length/4,f.line_length/4);
+        while(!stop){
+            struct pollfd p={.fd=input,.events=POLLIN};
+            int ready=poll(&p,1,250);
+            if(ready<0&&errno!=EINTR)break;
+            if(ready>0&&(p.revents&(POLLERR|POLLHUP|POLLNVAL)))break;
+            if(ready>0&&(p.revents&POLLIN)){
+                char msg[64];ssize_t n=recv(input,msg,sizeof msg-1,0);
+                if(n>0){msg[n]=0;if(!strncmp(msg,"k u 170",7))break;}
+            }
+        }
+        goto done;
+    }
+    fprintf(stderr,"Original UI assets ready\n");
     menu.dim_supported=(unsigned)has_cap("dim");
     menu.native_supported=(unsigned)(!device&&has_cap("audio2"));
     int waiting=0;
-    struct sigaction sa={.sa_handler=halt};sigemptyset(&sa.sa_mask);sigaction(SIGTERM,&sa,NULL);sigaction(SIGINT,&sa,NULL);
     if(menu.native_supported){
         waiting=sound_request("game\n");
         if(!waiting){menu.native_music=1;fprintf(stderr,"Mini Golf: audio request failed\n");}
     }else audio_start(assets,device,volume);
     menu.volume=(unsigned)audio_volume_percent();
-    double last=now(),transition_time=0,status_next=0;char status[32]={0};int dirty=1;rc=0;
+    double last=now(),transition_time=0,status_next=0;char status[32]={0};int dirty=1;rc=0;fprintf(stderr,"Entering game loop\n");
     while(!stop){
         if(waiting){char dev[32],vol[8];if(sound_grant(dev,vol)){
             waiting=0;
@@ -300,5 +323,5 @@ int main(int argc,char **argv){
             fprintf(stderr,"Mini Golf: unable to save game on exit\n");rc=1;
         }
     }
-    audio_stop();if(bound&&menu.native_supported)sound_request("music\n");free(text_data);release_course();for(unsigned i=0;i<4;i++)free(art_data[i]);if(mem!=MAP_FAILED){if(visible!=front){v.yoffset=front;ioctl(fb,FBIOPAN_DISPLAY,&v);}munmap(mem,f.smem_len);}if(input>=0)close(input);if(bound){if(menu.dimmed)dim_request(0);unlink(SOCKET_PATH);}if(fb>=0)close(fb);return rc;
+    audio_stop();if(bound&&menu.native_supported)sound_request("music\n");free(text_data);release_course();for(unsigned i=0;i<4;i++)free(art_data[i]);if(mem!=MAP_FAILED){if(visible!=front){v.yoffset=front;ioctl(fb,FBIOPAN_DISPLAY,&v);}munmap(mem,f.smem_len);}if(input>=0)close(input);if(bound){if(menu.dimmed)dim_request(0);unlink(SOCKET_PATH);}if(fb>=0)close(fb);fprintf(stderr,"Mini Golf exit rc=%d\n",rc);return rc;
 }
