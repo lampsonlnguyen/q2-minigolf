@@ -66,20 +66,12 @@ jobs:
           if [ "$TAG" = main ]; then
             [ -f RELEASE_VERSION ] || exit 0
             TAG=$(cat RELEASE_VERSION)
-            printf '%s\n' "$TAG" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+(-[A-Za-z0-9.-]+)? dist/q2-minigolf.zip | grep -Fx '.minigolf/q2-minigolf'
-          sha256sum dist/q2-minigolf.zip | sed 's# dist/# #' > dist/q2-minigolf.zip.sha256
-          notes="docs/release-$TAG.md"
-          case "$TAG" in
-            *-*) gh release create "$TAG" dist/q2-minigolf.zip dist/q2-minigolf.zip.sha256 $verify --target "$BUILD_SHA" --prerelease --generate-notes ;;
-            *) test -f "$notes"
-               gh release create "$TAG" dist/q2-minigolf.zip dist/q2-minigolf.zip.sha256 $verify --target "$BUILD_SHA" --latest --title "Mini Golf ${TAG#v}" --notes-file "$notes" ;;
-          esac
-
-            if gh release view "$TAG" >/dev/null 2>&1; then exit 0; fi
+            printf '%s\n' "$TAG" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+(-[A-Za-z0-9.-]+)?$'
             verify=
           fi
+          if gh release view "$TAG" >/dev/null 2>&1; then exit 0; fi
           unzip -Z1 dist/q2-minigolf.zip | grep -Fx '.minigolf/q2-minigolf'
-          sha256sum dist/q2-minigolf.zip | sed 's# dist/# #' > dist/q2-minigolf.zip.sha256
+          (cd dist && sha256sum q2-minigolf.zip > q2-minigolf.zip.sha256)
           notes="docs/release-$TAG.md"
           case "$TAG" in
             *-*) gh release create "$TAG" dist/q2-minigolf.zip dist/q2-minigolf.zip.sha256 $verify --target "$BUILD_SHA" --prerelease --generate-notes ;;
