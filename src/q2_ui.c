@@ -40,3 +40,14 @@ void q2_compose(const Q2UI *u,const Golf *g,const uint16_t *p,uint16_t *f){
     if(u->menu){static const char *items[]={"RESUME","RESTART HOLE","NEXT HOLE","NEXT COURSE","EXIT"};rect(f,64,42,248,236,0x1082);text(f,84,58,"MINI GOLF",2,0xffff);for(unsigned i=0;i<5;i++){int y=90+34*(int)i;if(i==u->choice)rect(f,76,y-5,224,28,0x3d6b);text(f,84,y,items[i],2,0xffff);}}
 }
 void q2_blit(const uint16_t *f,uint32_t *p,size_t stride){for(unsigned x=0;x<QW;x++)for(unsigned y=0;y<QH;y++){unsigned c=f[y*QW+x],r=c>>11,g=(c>>5)&63,b=c&31;p[x*stride+QH-1-y]=0xff000000u|((r<<3|r>>2)<<16)|((g<<2|g>>4)<<8)|(b<<3|b>>2);}}
+
+void q2_startup_error(uint16_t *f){
+    rect(f,0,0,QW,QH,0x1082);
+    text(f,25,34,"MINI GOLF",3,0xffff);
+    text(f,25,92,"GAME DATA MISSING",2,0xffe0);
+    text(f,25,125,"OR INVALID",2,0xffe0);
+    text(f,25,172,"COPY IMPORTED IPG ASSETS",2,0xffff);
+    text(f,25,200,"TO MINIGOLF ASSETS",2,0xffff);
+    text(f,25,238,"SEE LAUNCH LOG ON SD CARD",2,0xffff);
+    text(f,25,282,"RETURN TO EXIT",2,0xffff);
+}
