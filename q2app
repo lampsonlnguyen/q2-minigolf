@@ -1,3 +1,4 @@
 name=Mini Golf
 game=1
 audio=2
+relocatable=1

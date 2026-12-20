@@ -21,7 +21,14 @@
 #include <unistd.h>
 #define DIM_PATH "/tmp/q2-minigolf.dim"
 #define SOCKET_PATH "/tmp/q2-minigolf.input.sock"
-#define DEFAULT_ASSETS "/mnt/mmc/.minigolf/assets"
+#define Q2_APP_ID "minigolf"
+#include "q2_app_dir.h"   /* .minigolf, or .q2/apps/minigolf on Q2 Pod 2.x */
+static char default_assets[512];
+static const char *default_assets_dir(void){
+    if(!*default_assets)snprintf(default_assets,sizeof default_assets,"%s/assets",q2_app_dir());
+    return default_assets;
+}
+#define DEFAULT_ASSETS default_assets_dir()
 /* Development builds before 1.0 installed to .mini-golf. */
 #define LEGACY_ASSETS "/mnt/mmc/.mini-golf/assets"
 static volatile sig_atomic_t stop;
@@ -208,12 +215,12 @@ int main(int argc,char **argv){
     if(arg<argc&&!strcmp(argv[arg],"--assets")&&arg+1<argc){assets=argv[arg+1];arg+=2;}
     else if(arg<argc&&!device){assets=argv[arg++];}
     if(!self_test){
-        int log=open("/mnt/mmc/.minigolf/launch.log",O_WRONLY|O_CREAT|O_TRUNC|O_CLOEXEC,0644);
+        int log=open(q2_app_path("launch.log"),O_WRONLY|O_CREAT|O_TRUNC|O_CLOEXEC,0644);
         if(log>=0){if(log!=STDERR_FILENO){dup2(log,STDERR_FILENO);close(log);}setvbuf(stderr,NULL,_IONBF,0);}
         fprintf(stderr,"Mini Golf startup argc=%d uid=%lu\n",argc,(unsigned long)getuid());
     }
     if(arg!=argc){fprintf(stderr,"Mini Golf: unexpected launch arguments\n");return 1;}
-    if(!strcmp(assets,DEFAULT_ASSETS)&&access(DEFAULT_ASSETS "/jdmg",R_OK)!=0&&access(LEGACY_ASSETS "/jdmg",R_OK)==0)assets=LEGACY_ASSETS;
+    if(!strcmp(assets,DEFAULT_ASSETS)&&access(q2_app_path("assets/jdmg"),R_OK)!=0&&access(LEGACY_ASSETS "/jdmg",R_OK)==0)assets=LEGACY_ASSETS;
     char save_path[768];
     int path_len=snprintf(save_path,sizeof save_path,"%s/../state.dat",assets);
     if(path_len<0||(size_t)path_len>=sizeof save_path)return 1;
